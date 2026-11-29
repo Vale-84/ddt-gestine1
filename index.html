@@ -10479,6 +10479,8 @@ async function selDettaglioArt(cod,desc){
 
 // ── Dettaglio: filtro, spunte e totali dei DDT (solo nella pagina, niente su Supabase) ──
 function detDdtFiltro(tipo){
+  // Cambiando filtro si tolgono tutte le spunte
+  document.querySelectorAll('#det-risultato .det-ddt-check').forEach(function(c){c.checked=false;});
   document.querySelectorAll('#det-risultato .det-ddt-blocco').forEach(function(b){
     b.style.display=(tipo==='tutti'||b.dataset.tipo===tipo)?'':'none';
   });
