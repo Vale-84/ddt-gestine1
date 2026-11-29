@@ -4999,7 +4999,7 @@ async function aggiornaConfronto(){
 // Aperto = giacenza_iniziale di abbinamenti_azzurra (ultimo import Inevasi Nova),
 // codici IA convertiti nel codice A0 e sommati per A0. Codice IA senza A0: resta
 // con il codice IA. La data mostrata e' quella dell'ultimo import (impostazioni_azzurra).
-// saldo_iniziale_azzurra non e' piu' usata qui (resta solo per le etichette MAG).
+// saldo_iniziale_azzurra non e' piu' usata da nessun calcolo (resta nel database e nel Backup Excel).
 var _apertiAzzurraUltimoRis=null; // righe mostrate
 var _apertiAzzurraSenzaA0=[];     // codici IA con inevaso ma senza codice A0 abbinato
 var _apertiAzzurraIAperA0={};     // A0 -> [codici IA abbinati]
@@ -9312,10 +9312,15 @@ function b0ToBerMag(abb){
 }
 
 // ── ETICHETTE MAG (DDT Uscita e Imballo) ─────────────────────────────
-// Giacenza dell'articolo ALLA DATA DELLA RIGA: entrate fino a quel giorno − uscite precedenti,
-// con lo stesso calcolo della scheda Magazzino. La riga non toglie mai se stessa.
-// AZZURRA: stesso calcolo dell'Aperto di "Articoli Aperti" (codici IA -> A0, saldo iniziale
-// da saldo_iniziale_azzurra + entrate − uscite dopo la data del saldo), alla data della riga.
+// BERGAMASCO: giacenza dell'articolo ALLA DATA DELLA RIGA: entrate fino a quel giorno − uscite
+// precedenti, con lo stesso calcolo della scheda Magazzino. La riga non toglie mai se stessa.
+// AZZURRA: stesso numero "in casa (Nova)" della scheda Magazzino = inevaso Nova
+// (giacenza_iniziale di abbinamenti_azzurra, ultimo import) sommato per A0, codici IA -> A0.
+// Codice senza A0 abbinato: Ricevuto − Spedito dell'app, come il fallback del Magazzino.
+// Il numero Nova e' una fotografia dell'ultimo import, non il valore alla data della riga:
+// il confronto colorato con la quantita' vale solo nel modulo e sulle righe con data uguale
+// o successiva al giorno dell'import; sulle righe piu' vecchie solo il numero, in grigio.
+// saldo_iniziale_azzurra non e' piu' usata (resta nel database e nel Backup Excel).
 var magCtx=null;
 async function caricaCtxMag(usc){
   var cl=getCliente();
@@ -9324,51 +9329,42 @@ async function caricaCtxMag(usc){
     apiGetTutto('ddt_entrata'),usc&&usc.length<1000?Promise.resolve(usc):apiGetTutto('ddt_uscita'),
     apiGetTutto('abbinamenti_ber','codice_ber=not.like.*-V&order=id.asc'),
     cl==='AZZURRA'?apiGetTutto('abbinamenti_azzurra','order=id.asc'):Promise.resolve([]),
-    cl==='AZZURRA'?apiGet('saldo_iniziale_azzurra','order=id.asc&limit=5000'):Promise.resolve([])
+    cl==='AZZURRA'?apiGet('impostazioni_azzurra','chiave=eq.'+encodeURIComponent('ultimo_import_inevasi_nova_AZZURRA')+'&select=valore&limit=1'):Promise.resolve([])
   ]);
   if(!res[0]||!res[1])return null;
   var abb=res[2]||[];
-  var mappaIA={},saldo={},dataSaldo='';
-  (res[3]||[]).forEach(function(r){
-    var ia=(r.codice_ia||'').trim().toUpperCase(),a0=(r.codice_a0||'').trim().toUpperCase();
-    if(ia&&a0)mappaIA[ia]=a0;
-  });
-  (res[4]||[]).forEach(function(r){
-    var k=(r.codice_a0||'').trim().toUpperCase();if(!k)return;
-    saldo[k]=(saldo[k]||0)+(Number(r.quantita)||0);
-    if(r.data&&String(r.data).slice(0,10)>dataSaldo)dataSaldo=String(r.data).slice(0,10);
-  });
-  magCtx={cliente:cl,ent:res[0],usc:res[1],abb:abb,b0ToBer:b0ToBerMag(abb),fifo:calcolaFifoBer([],[],abb).b0ToBer,
-    mappaIA:mappaIA,saldo:saldo,dataSaldo:dataSaldo};
+  magCtx={cliente:cl,ent:res[0],usc:res[1],abb:abb,b0ToBer:b0ToBerMag(abb),fifo:calcolaFifoBer([],[],abb).b0ToBer};
+  if(cl==='AZZURRA'){
+    var mappaIA={},nova={};
+    (res[3]||[]).forEach(function(r){
+      var ia=(r.codice_ia||'').trim().toUpperCase(),a0=(r.codice_a0||'').trim().toUpperCase();
+      if(!a0)return;
+      if(ia)mappaIA[ia]=a0;
+      nova[a0]=(nova[a0]||0)+(Number(r.giacenza_iniziale)||0); // come getGiacenzaNovaPerA0
+    });
+    // Giorno dell'ultimo import Inevasi Nova (ora italiana), 'YYYY-MM-DD'; '' se non c'e'
+    var dataNova='';
+    if(res[4]&&res[4].length&&res[4][0].valore){
+      var dt=new Date(res[4][0].valore);
+      if(!isNaN(dt))dataNova=dt.getFullYear()+'-'+('0'+(dt.getMonth()+1)).slice(-2)+'-'+('0'+dt.getDate()).slice(-2);
+    }
+    // Fallback per i codici senza A0: lo stesso Ricevuto − Spedito della scheda Magazzino
+    var app={};
+    calcolaGiacenzeMag(res[0],res[1],abb,'AZZURRA').forEach(function(a){app[a.cod]=a.gia;});
+    magCtx.mappaIA=mappaIA;magCtx.nova=nova;magCtx.dataNova=dataNova;magCtx.app=app;
+  }
   return magCtx;
 }
-// AZZURRA: giacenza alla data della riga con la stessa regola dell'Aperto app.
-// Riga datata prima del saldo iniziale: entrate − uscite senza saldo (fino a quella data).
+// AZZURRA: {gia, nova, dataNova, grigio} oppure {nessunaEntrata}. Mai "CARICO DOPO L'USCITA".
 function giacenzaRigaMagAzzurra(ctx,riga,cod){
-  function a0Di(c){c=String(c||'').trim().toUpperCase();return ctx.mappaIA[c]||c;}
-  var k=a0Di(cod);
-  var d=riga.data||'9999-12-31';
-  var conSaldo=!!ctx.dataSaldo&&d>ctx.dataSaldo;
-  var base=conSaldo?(ctx.saldo[k]||0):0;
-  function dopoSaldo(r){return !conSaldo||dataRigaMag(r)>ctx.dataSaldo;}
-  var entK=ctx.ent.filter(function(e){return a0Di(e.codice_articolo)===k;});
-  if(!entK.length&&!ctx.saldo.hasOwnProperty(k))return{gia:0,nova:false,nessunaEntrata:true};
-  var gia=base,extraDopo=0,entDopo=[];
-  entK.forEach(function(e){
-    if(!dopoSaldo(e))return;
-    if(dataRigaMag(e)<=d)gia+=Number(e.quantita_ddt)||0;
-    else{extraDopo+=Number(e.quantita_ddt)||0;entDopo.push(e);} // carico dopo l'uscita
-  });
-  ctx.usc.forEach(function(u){
-    if(fuoriMag(u.codice_articolo)||a0Di(u.codice_articolo)!==k||!dopoSaldo(u))return;
-    if(riga.id!=null&&String(u.id)===String(riga.id))return; // mai la riga stessa
-    var du=dataRigaMag(u);
-    if(du>d)return;
-    // Stesso giorno: come per BERGAMASCO (vedi giacenzaRigaMag)
-    if(du===d&&(riga.tipo==='imballo'||(riga.id!=null&&Number(u.id)>=Number(riga.id))))return;
-    gia-=Number(u.quantita_ddt||u.quantita||0);
-  });
-  return{gia:gia,giaTutti:gia+extraDopo,carichiDopo:carichiDopoMag(entDopo),nova:false};
+  var k=ctx.mappaIA[cod]||cod;
+  // Riga datata prima del giorno dell'import Nova (non nel modulo): solo il numero, in grigio
+  var grigio=!riga.modulo&&!!ctx.dataNova&&!!riga.data&&riga.data<ctx.dataNova;
+  if(ctx.nova.hasOwnProperty(k))return{gia:ctx.nova[k],nova:true,dataNova:ctx.dataNova,grigio:grigio};
+  var chiave=ctx.b0ToBer[cod]||cod;
+  var conEntrate=ctx.ent.some(function(e){return (e.codice_articolo||'').trim().toUpperCase()===chiave;});
+  if(!conEntrate)return{gia:0,nova:false,nessunaEntrata:true};
+  return{gia:ctx.app[chiave]||0,nova:false,grigio:grigio};
 }
 function dataRigaMag(r){return String(r.data_ddt||r.data_inserimento||r.created_at||'').slice(0,10);}
 // Codici del Magazzino su cui cade un articolo (BERGAMASCO: il B0 e i suoi BER)
@@ -9426,7 +9422,10 @@ function carichiDopoMag(righe){
 function htmlMag(g,qta){
   if(!g)return '';
   if(g.nessunaEntrata)return '<span class="badge mag-ignota" title="Nessuna DDT Entrata e nessun abbinamento per questo codice">MAG ? nessuna entrata</span>';
-  var tit=g.nova?'Aperto da Nova (ultimo import)':'Giacenza alla data della riga: ricevuto − spedito prima, come nella scheda Magazzino';
+  var tit=g.nova?'Aperto da Nova (ultimo import'+(g.dataNova?' del '+g.dataNova.slice(8,10)+'/'+g.dataNova.slice(5,7):'')+'), come nella scheda Magazzino'
+    :'Giacenza alla data della riga: ricevuto − spedito prima, come nella scheda Magazzino';
+  // AZZURRA, riga piu' vecchia dell'import Nova: solo il numero, senza confronto con la quantita'
+  if(g.grigio)return '<span class="badge" style="background:#EEE;color:#666;" title="'+tit+'. Riga precedente all\'import Nova: solo informazione">MAG '+g.gia+'</span>';
   qta=Number(qta)||0;
   var basta=g.gia>0&&g.gia>=qta;
   // Alla data non basta, ma con i carichi successivi all'uscita si': arancione con i DDT Entrata
@@ -9448,7 +9447,7 @@ async function aggiornaMagForm(p){
   if(!cod||!qta){el.innerHTML='';return;}
   if(!magCtx||magCtx.cliente!==getCliente()){el.innerHTML='<span style="font-size:12px;color:#999;">Controllo magazzino...</span>';await caricaCtxMag();}
   var data=(document.getElementById(p==='du'?'du-data':'imb2-date')||{}).value||oggiISO();
-  el.innerHTML=htmlMag(giacenzaRigaMag(magCtx,{cod:cod,data:data,tipo:p==='du'?'ddt':'imballo',qta:qta}),qta);
+  el.innerHTML=htmlMag(giacenzaRigaMag(magCtx,{cod:cod,data:data,tipo:p==='du'?'ddt':'imballo',qta:qta,modulo:true}),qta);
 }
 
 async function caricaMagazzino(){
