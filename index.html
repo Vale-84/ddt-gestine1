@@ -407,6 +407,14 @@ details.ext-lis-gr > summary { font-weight: bold; color: #1F4E79; cursor: pointe
   html { overflow-x: hidden; }
   body { overflow-x: clip; }
 }
+/* Dettaglio articolo: DDT Entrata (sinistra) e DDT Uscita (destra) affiancati;
+   col filtro resta una sola colonna a tutta larghezza; sotto 768px una sotto l'altra */
+.det-ddt-colonne { display: flex; gap: 16px; align-items: flex-start; }
+.det-ddt-colonne > .det-ddt-blocco { flex: 1 1 0; min-width: 0; }
+@media screen and (max-width: 768px) {
+  .det-ddt-colonne { flex-direction: column; align-items: stretch; gap: 0; }
+  .det-ddt-colonne > .det-ddt-blocco { flex: none; }
+}
 </style>
 </head>
 <body>
@@ -10468,8 +10476,10 @@ async function selDettaglioArt(cod,desc){
         +'<button type="button" class="btn btn-listino btn-gray" onclick="detDdtSeleziona(true)" style="margin:0;">Seleziona tutti</button>'
         +'<button type="button" class="btn btn-listino btn-gray" onclick="detDdtSeleziona(false)" style="margin:0;">Nessuno</button>'
       +'</div>'
-      +renderBreakdownDDT('entrata','DDT Entrata',totEnt,breakdownByDDT(ent,'quantita_ddt'))
-      +renderBreakdownDDT('uscita','DDT Uscita',totUsc,breakdownByDDT(usc,'quantita_ddt','quantita'))
+      +'<div class="det-ddt-colonne">'
+        +renderBreakdownDDT('entrata','DDT Entrata',totEnt,breakdownByDDT(ent,'quantita_ddt'))
+        +renderBreakdownDDT('uscita','DDT Uscita',totUsc,breakdownByDDT(usc,'quantita_ddt','quantita'))
+      +'</div>'
       +'<div id="det-ddt-totali" style="background:#F2F7FC;border:1px solid #BDD7EE;border-radius:8px;padding:8px 10px;margin-bottom:12px;font-size:14px;"></div>'
       +renderBreakdown('Verniciato',totVern,breakdownByData(vern,'quantita'))
       +renderBreakdown('Imballo',totImb,breakdownByData(imb,'totale'))
