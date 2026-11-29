@@ -2437,6 +2437,11 @@ function iconaModalita(m){
   if(m==='manuale')return '✋';
   return '📱'; // 'whatsapp' o valore mancante/legacy
 }
+// Righe WA nate dalla conversione di una foto promemoria: si riconoscono SOLO dalla
+// nota 'Da foto promemoria' (vale per righe vecchie e nuove, il database non cambia).
+function isRigaDaFoto(r){return !!r&&String(r.note||'').trim()==='Da foto promemoria';}
+// Icona di una riga WA: 📷 se da foto, altrimenti quella della modalita' (✋/✍️/📱).
+function iconaRigaWA(r){return isRigaDaFoto(r)?'📷':iconaModalita(r&&r.modalita);}
 
 // ── TROVA ARTICOLO DA TESTO WA ────────────────────────────────────────
 function trovaArt(desc,tbl){
@@ -2555,7 +2560,9 @@ async function salvaEntrataMerce(){
   if(esistenti){
     var dup=esistenti.find(function(r){
       var dataR=(r.data_inserimento||r.created_at||'').slice(0,10);
-      return dataR===dataSel && r.codice_articolo===cod;
+      // Le righe da foto promemoria non si sommano: si crea una riga nuova (cosi' resta
+      // visibile cosa viene dalla foto e cosa e' stato scritto a mano)
+      return dataR===dataSel && r.codice_articolo===cod && !isRigaDaFoto(r);
     });
     if(dup){
       var nuovaQty=(dup.quantita||0)+qty;
@@ -2619,7 +2626,7 @@ async function caricaEntrate(){
     var libBadgeE=isConvE?'<span class="badge-libero" style="background:#E2EFDA;color:#217346;">✅ Convertito</span>':(isLibE?'<span class="badge-libero badge-converti" style="cursor:pointer;" data-table="whatsapp_righe" data-id="'+r.id+'">✎ Da convertire</span>':'');
     return '<div class="row-item'+(isLibE?' libero':'')+'">'
       +'<input type="checkbox" class="riga-check" data-prefix="e" value="'+r.id+'" onchange="aggiornaStatoElimina(\'e\')" style="width:auto;margin:0 8px 0 0;flex-shrink:0;">'
-      +'<div class="row-qty" style="color:'+(isLibE?'#E8A000':'#1F4E79')+'" title="'+(r.modalita||'whatsapp')+'">'+(r.quantita||'?')+' <span style="font-size:12px;">'+iconaModalita(r.modalita)+'</span></div>'
+      +'<div class="row-qty" style="color:'+(isLibE?'#E8A000':'#1F4E79')+'" title="'+(r.modalita||'whatsapp')+'">'+(r.quantita||'?')+' <span style="font-size:12px;">'+iconaRigaWA(r)+'</span></div>'
       +'<div class="row-info">'+orig+codice+htmlSeq(r,'whatsapp_righe')+'<div class="rsub">'+htmlDataModificabile('whatsapp_righe',r)+htmlOraInserimento(r)+badgeOperatore(r)+'</div>'+(r.testo_originale&&r.testo_originale!==r.testo_riga?'<div class="wa-orig">WA: '+r.testo_originale+'</div>':'')+'</div>'
       +libBadgeE
       +'<button class="edit-btn" title="Modifica" onclick="apriModale('+r.id+',\''+String(r.descrizione||r.testo_riga).replace(/'/g,"\\'")+'\',\'whatsapp_righe\')">✎</button>'
@@ -3200,7 +3207,9 @@ async function salvaUscitaMerce(){
   if(esistenti){
     var dup=esistenti.find(function(r){
       var dataR=(r.data_inserimento||r.created_at||'').slice(0,10);
-      return dataR===dataSel && r.codice_articolo===cod;
+      // Le righe da foto promemoria non si sommano: si crea una riga nuova (cosi' resta
+      // visibile cosa viene dalla foto e cosa e' stato scritto a mano)
+      return dataR===dataSel && r.codice_articolo===cod && !isRigaDaFoto(r);
     });
     if(dup){
       var nuovaQty=(dup.quantita||0)+tot;
@@ -3266,7 +3275,7 @@ async function caricaUscite(){
     var imbBtnU=(r.codice_articolo&&r.in_imballo)?'<span class="badge-libero" style="background:#E2EFDA;color:#217346;">✅ In Imballo</span>':'';
     return '<div class="row-item'+(isLibU?' libero':' teal')+'">'
       +'<input type="checkbox" class="riga-check" data-prefix="u" value="'+r.id+'" onchange="aggiornaStatoElimina(\'u\')" style="width:auto;margin:0 8px 0 0;flex-shrink:0;">'
-      +'<div class="row-qty" style="color:'+(isLibU?'#E8A000':'#1F6B75')+';" title="'+(r.modalita||'whatsapp')+'">'+(r.quantita||'?')+' <span style="font-size:12px;">'+iconaModalita(r.modalita)+'</span></div>'
+      +'<div class="row-qty" style="color:'+(isLibU?'#E8A000':'#1F6B75')+';" title="'+(r.modalita||'whatsapp')+'">'+(r.quantita||'?')+' <span style="font-size:12px;">'+iconaRigaWA(r)+'</span></div>'
       +'<div class="row-info">'+orig+codice+htmlSeq(r,'whatsapp_uscita')+'<div class="rsub">'+htmlDataModificabile('whatsapp_uscita',r)+htmlOraInserimento(r)+badgeOperatore(r)+'</div>'+(r.testo_originale&&r.testo_originale!==r.testo_riga?'<div class="wa-orig">WA: '+r.testo_originale+'</div>':'')+'</div>'
       +'<button class="edit-btn" title="Modifica" onclick="apriModale('+r.id+',\''+String(r.descrizione||r.testo_riga).replace(/'/g,"\\'")+'\',\'whatsapp_uscita\')">✎</button>'
       +libBadgeU
@@ -4897,7 +4906,7 @@ async function caricaRwa(){
     return;
   }
   function iconeGruppo(modSet){
-    return Object.keys(modSet).map(iconaModalita).join('');
+    return Object.keys(modSet).join('');
   }
   function raggruppaRWA(righe){
     var map={};
@@ -4905,11 +4914,15 @@ async function caricaRwa(){
       var k=r.codice_articolo||r.descrizione||r.testo_riga||'?';
       var desc=r.descrizione_articolo||r.descrizione||r.testo_riga||'';
       var dataR=(r.data_inserimento||r.created_at||'').slice(0,10);
-      if(!map[k])map[k]={cod:r.codice_articolo,desc:desc,tot:0,modSet:{},dateMap:{}};
+      if(!map[k])map[k]={cod:r.codice_articolo,desc:desc,tot:0,modSet:{},dateMap:{},dateRighe:{}};
+      var ic=iconaRigaWA(r);
       map[k].tot+=(r.quantita||0);
-      map[k].modSet[r.modalita||'whatsapp']=true;
+      map[k].modSet[ic]=true;
       if(!map[k].dateMap[dataR])map[k].dateMap[dataR]=0;
       map[k].dateMap[dataR]+=(r.quantita||0);
+      // Solo per l'indicazione: quantita' e icona di ogni riga della data
+      if(!map[k].dateRighe[dataR])map[k].dateRighe[dataR]=[];
+      map[k].dateRighe[dataR].push({q:(r.quantita||0),ic:ic});
     });
     return map;
   }
@@ -4920,15 +4933,26 @@ async function caricaRwa(){
       var dateKeys=Object.keys(a.dateMap).sort();
       var icons=iconeGruppo(a.modSet);
       var header='<div class="rwa-desc" style="font-size:12px;flex:1;">'+(a.cod?'<span class="badge badge-ok" style="font-size:10px;">'+a.cod+'</span><br>':'')+a.desc+'</div>';
+      // Dettaglio di una data con piu' righe: "📷 50 + 📷 30 + ✋ 20 = 100"
+      function dettaglioData(dk){
+        var rr=a.dateRighe[dk]||[];
+        return rr.map(function(x){return x.ic+' '+x.q;}).join(' + ')+' = '+a.dateMap[dk];
+      }
       if(dateKeys.length<=1){
         var dLabel=(dateKeys[0]&&fmtData(dateKeys[0]))||'';
+        if(dateKeys.length===1&&(a.dateRighe[dateKeys[0]]||[]).length>1){
+          return '<div class="rwa-riga1" style="display:flex;justify-content:space-between;align-items:center;padding:6px 0;border-bottom:1px solid #f0f0f0;">'
+            +header
+            +'<div class="rwa-qta1" style="font-size:14px;font-weight:bold;color:'+color+';min-width:40px;text-align:right;">'+(dLabel?dLabel+': ':'')+dettaglioData(dateKeys[0])+'</div>'
+          +'</div>';
+        }
         return '<div class="rwa-riga1" style="display:flex;justify-content:space-between;align-items:center;padding:6px 0;border-bottom:1px solid #f0f0f0;">'
           +header
           +'<div class="rwa-qta1" style="font-size:16px;font-weight:bold;color:'+color+';min-width:40px;text-align:right;">'+a.tot+(dLabel?' - '+dLabel:'')+' <span style="font-size:12px;">'+icons+'</span></div>'
         +'</div>';
       }
       var righeDate=dateKeys.map(function(dk){
-        return '<div style="display:flex;justify-content:space-between;font-size:12px;color:#555;padding:1px 0;"><span>'+(fmtData(dk)||'?')+'</span><span style="font-weight:bold;color:'+color+';">'+a.dateMap[dk]+'</span></div>';
+        return '<div style="display:flex;justify-content:space-between;font-size:12px;color:#555;padding:1px 0;"><span>'+(fmtData(dk)||'?')+'</span><span style="font-weight:bold;color:'+color+';text-align:right;">'+((a.dateRighe[dk]||[]).length>1?dettaglioData(dk):a.dateMap[dk]+' '+((a.dateRighe[dk]||[])[0]||{}).ic)+'</span></div>';
       }).join('');
       return '<div style="padding:6px 0;border-bottom:1px solid #f0f0f0;">'
         +'<div class="rwa-head" style="display:flex;justify-content:space-between;align-items:center;gap:8px;">'+header+'<div class="rwa-tot" style="display:flex;align-items:center;gap:6px;"><span style="font-size:14px;font-weight:bold;color:'+color+';white-space:nowrap;">Totale: '+a.tot+' pz</span><span style="font-size:12px;">'+icons+'</span></div></div>'
