@@ -10349,6 +10349,7 @@ function resetDettaglioArt(){
   var c=document.getElementById('det-cerca');if(c)c.value='';
   var r=document.getElementById('det-ris');if(r){r.style.display='none';r.innerHTML='';}
   var card=document.getElementById('det-risultato-card');if(card)card.style.display='none';
+  var dr=document.getElementById('det-risultato');if(dr)dr.innerHTML=''; // spunte DDT azzerate
 }
 
 function cercaDettaglioArt(){
@@ -10432,6 +10433,16 @@ async function selDettaglioArt(cod,desc){
       : '<div style="padding:3px 0 3px 18px;font-size:13px;color:#999;">(nessun record)</div>';
     return '<div style="margin-bottom:10px;"><div style="font-weight:bold;font-size:14px;">'+title+': '+total+' pz</div>'+rows+'</div>';
   }
+  // Righe DDT con casella di spunta (tutta la riga cliccabile). tipo = 'entrata'/'uscita'.
+  // Le spunte sono solo nella pagina: non si salva niente.
+  function renderBreakdownDDT(tipo,title,total,items){
+    var rows=items.length
+      ? items.map(function(it){return '<label class="det-ddt-riga" data-qty="'+it.qty+'" style="display:flex;align-items:center;gap:10px;min-height:44px;padding:4px 6px 4px 10px;font-size:13px;color:#444;cursor:pointer;border-radius:6px;-webkit-tap-highlight-color:transparent;">'
+          +'<input type="checkbox" class="det-ddt-check" onchange="detDdtAggiorna()" style="width:24px;height:24px;margin:0;flex-shrink:0;cursor:pointer;">'
+          +'<span>&rarr; '+it.label+': <strong>'+it.qty+'</strong> pz</span></label>';}).join('')
+      : '<div style="padding:3px 0 3px 18px;font-size:13px;color:#999;">(nessun record)</div>';
+    return '<div class="det-ddt-blocco" data-tipo="'+tipo+'" style="margin-bottom:10px;"><div style="font-weight:bold;font-size:14px;">'+title+': '+total+' pz</div>'+rows+'</div>';
+  }
   var totEnt=sum(ent,'quantita_ddt');
   var totUsc=sum(usc,'quantita_ddt','quantita');
   var totVern=sum(vern,'quantita');
@@ -10448,11 +10459,57 @@ async function selDettaglioArt(cod,desc){
     +'</div>'
     +'<div class="'+(diff===0?'ok-box':'warn-box')+'">Differenza (Entrata &minus; Uscita): <strong style="color:'+bordo+';">'+(diff>0?'+':'')+diff+'</strong> pz</div>'
     +'<div style="margin-top:14px;border-top:1px solid #eee;padding-top:12px;">'
-      +renderBreakdown('DDT Entrata',totEnt,breakdownByDDT(ent,'quantita_ddt'))
-      +renderBreakdown('DDT Uscita',totUsc,breakdownByDDT(usc,'quantita_ddt','quantita'))
+      +'<div id="det-ddt-filtri" style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px;">'
+        +['tutti','entrata','uscita'].map(function(t){
+          return '<button type="button" class="btn btn-sm det-ddt-filtro '+(t==='tutti'?'btn-blue':'btn-gray')+'" data-filtro="'+t+'" onclick="detDdtFiltro(\''+t+'\')" style="flex:1;margin-bottom:0;">'+(t==='tutti'?'Tutti':t==='entrata'?'Entrata':'Uscita')+'</button>';
+        }).join('')
+      +'</div>'
+      +'<div style="display:flex;gap:6px;margin-bottom:8px;">'
+        +'<button type="button" class="btn btn-listino btn-gray" onclick="detDdtSeleziona(true)" style="margin:0;">Seleziona tutti</button>'
+        +'<button type="button" class="btn btn-listino btn-gray" onclick="detDdtSeleziona(false)" style="margin:0;">Nessuno</button>'
+      +'</div>'
+      +renderBreakdownDDT('entrata','DDT Entrata',totEnt,breakdownByDDT(ent,'quantita_ddt'))
+      +renderBreakdownDDT('uscita','DDT Uscita',totUsc,breakdownByDDT(usc,'quantita_ddt','quantita'))
+      +'<div id="det-ddt-totali" style="background:#F2F7FC;border:1px solid #BDD7EE;border-radius:8px;padding:8px 10px;margin-bottom:12px;font-size:14px;"></div>'
       +renderBreakdown('Verniciato',totVern,breakdownByData(vern,'quantita'))
       +renderBreakdown('Imballo',totImb,breakdownByData(imb,'totale'))
     +'</div>';
+  detDdtAggiorna();
+}
+
+// ── Dettaglio: filtro, spunte e totali dei DDT (solo nella pagina, niente su Supabase) ──
+function detDdtFiltro(tipo){
+  document.querySelectorAll('#det-risultato .det-ddt-blocco').forEach(function(b){
+    b.style.display=(tipo==='tutti'||b.dataset.tipo===tipo)?'':'none';
+  });
+  document.querySelectorAll('#det-risultato .det-ddt-filtro').forEach(function(btn){
+    var att=btn.dataset.filtro===tipo;
+    btn.classList.toggle('btn-blue',att);btn.classList.toggle('btn-gray',!att);
+  });
+  detDdtAggiorna();
+}
+// Righe DDT visibili col filtro attivo
+function detDdtRigheVisibili(){
+  return Array.prototype.filter.call(document.querySelectorAll('#det-risultato .det-ddt-blocco'),function(b){return b.style.display!=='none';})
+    .reduce(function(acc,b){return acc.concat(Array.prototype.slice.call(b.querySelectorAll('.det-ddt-riga')));},[]);
+}
+function detDdtSeleziona(si){
+  detDdtRigheVisibili().forEach(function(r){var c=r.querySelector('.det-ddt-check');if(c)c.checked=si;});
+  detDdtAggiorna();
+}
+function detDdtAggiorna(){
+  var box=document.getElementById('det-ddt-totali');if(!box)return;
+  var vis=detDdtRigheVisibili();
+  var totVis=vis.reduce(function(a,r){return a+(Number(r.dataset.qty)||0);},0);
+  var totSel=0,nSel=0;
+  document.querySelectorAll('#det-risultato .det-ddt-riga').forEach(function(r){
+    var c=r.querySelector('.det-ddt-check');
+    r.style.background=(c&&c.checked)?'#E2EFDA':'';
+    // Selezionati: solo quelli spuntati tra i DDT mostrati dal filtro
+    if(c&&c.checked&&vis.indexOf(r)>=0){totSel+=(Number(r.dataset.qty)||0);nSel++;}
+  });
+  box.innerHTML='<div>Totale visibili: <strong>'+totVis+'</strong> pz <span style="color:#666;font-size:12px;">('+vis.length+' DDT)</span></div>'
+    +'<div>Totale selezionati: <strong style="color:#217346;">'+totSel+'</strong> pz <span style="color:#666;font-size:12px;">('+nSel+' DDT)</span></div>';
 }
 
 function salvaCfgDataChiusura(){
