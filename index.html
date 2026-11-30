@@ -1424,6 +1424,22 @@ details.ext-lis-gr > summary { font-weight: bold; color: #1F4E79; cursor: pointe
   </div>
 </div>
 
+<!-- Modifica partenza di UN articolo (solo admin): righe saldo_fasi di quell'articolo alla data in uso -->
+<div class="modal" id="modal-mod-partenza">
+  <div class="modal-box" style="max-width:420px;">
+    <h3 style="color:#C55A11;">Modifica partenza</h3>
+    <p id="modpart-info" style="font-size:13px;color:#666;margin-bottom:8px;"></p>
+    <label>Grezzo</label><input type="number" id="modpart-grezzo" min="0" step="1" inputmode="numeric">
+    <label>Verniciato</label><input type="number" id="modpart-verniciato" min="0" step="1" inputmode="numeric">
+    <label>Imballato</label><input type="number" id="modpart-imballato" min="0" step="1" inputmode="numeric">
+    <label>Scarti</label><input type="number" id="modpart-scarti" min="0" step="1" inputmode="numeric">
+    <p style="font-size:12px;color:#888;margin:6px 0 0;">Solo numeri interi da 0 in su. Vuoto = 0. Cambia solo questo articolo.</p>
+    <br>
+    <button class="btn btn-orange" id="modpart-btn-salva" style="padding:12px 20px;font-size:15px;" onclick="salvaModPartenza()">SALVA</button>
+    <button class="btn btn-gray" style="padding:12px 20px;font-size:15px;" onclick="document.getElementById('modal-mod-partenza').style.display='none'">ANNULLA</button>
+  </div>
+</div>
+
 <div id="page-magazzino" class="page">
   <div id="msg-magazzino"></div>
   <div class="card">
@@ -9846,7 +9862,9 @@ function dettaglioFasiContenuto(a,d){
 function dettaglioFasiHtml(a,d,ncol){
   var cod=escAbb(a.cod).replace(/'/g,"\\'");
   // STAMPA: stopPropagation, cosi' il tocco non chiude il dettaglio
-  var btn='<div style="text-align:right;margin-top:10px;"><button type="button" class="btn btn-sm btn-gray" style="width:auto;margin:0;" onclick="event.stopPropagation();stampaDettFasi(\''+cod+'\')">🖨 STAMPA</button></div>';
+  // Modifica partenza: solo admin, non va in stampa (sta fuori da dettaglioFasiContenuto)
+  var mod=localStorage.getItem('ddt_admin')==='1'?'<button type="button" class="btn btn-sm btn-orange" style="width:auto;margin:0 8px 0 0;" onclick="event.stopPropagation();apriModPartenza(\''+cod+'\')">✏️ Modifica partenza</button>':'';
+  var btn='<div style="text-align:right;margin-top:10px;">'+mod+'<button type="button" class="btn btn-sm btn-gray" style="width:auto;margin:0;" onclick="event.stopPropagation();stampaDettFasi(\''+cod+'\')">🖨 STAMPA</button></div>';
   return '<tr class="fasi-dett"><td colspan="'+ncol+'" style="position:static;white-space:normal;min-width:0;background:#F7FAFD;padding:0;border-bottom:2px solid #1F4E79;">'
     +'<div style="position:sticky;left:0;box-sizing:border-box;width:100%;max-width:min(520px,calc(100vw - 40px));padding:10px 12px;">'+dettaglioFasiContenuto(a,d)+btn+'</div></td></tr>';
 }
@@ -10079,7 +10097,82 @@ function aggiornaFasiAuto(){
   var p=document.getElementById('page-fasi');
   if(!p||!p.classList.contains('active')||document.hidden)return;
   if(document.getElementById('modal-saldo-fasi').style.display==='flex')return;
+  if(document.getElementById('modal-mod-partenza').style.display==='flex')return;
   caricaFasi(true);
+}
+
+// ── Modifica partenza di UN articolo (solo admin) ──
+// Tocca solo le righe saldo_fasi di quell'articolo alla data della partenza in uso.
+// Per ogni fase cambiata: valore 0 = righe tolte; una riga = quantita' aggiornata;
+// nessuna riga (o piu' righe, es. codice IA + A0) = righe tolte e una nuova inserita.
+var _modPart={cod:'',data:'',prima:null};
+function apriModPartenza(cod){
+  if(localStorage.getItem('ddt_admin')!=='1'){alert('Solo l\'amministratore può modificare la partenza.');return;}
+  var d=_fasi.dati;if(!d||!d.data)return;
+  var a=d.lista.filter(function(x){return x.cod===cod;})[0];if(!a)return;
+  var s=a.s||{};
+  _modPart={cod:cod,desc:a.desc||'',data:d.data,prima:{}};
+  ORDINE_FASI.forEach(function(f){var v=s[FASI_DEF[f].s]||0;_modPart.prima[f]=v;document.getElementById('modpart-'+f).value=v;});
+  document.getElementById('modpart-info').innerHTML='<strong>'+escAbb(cod)+'</strong>'+(a.desc?' — '+escAbb(a.desc):'')+'<br>Partenza al <strong>'+fmtDataGMA(d.data)+'</strong> (inizio giornata)';
+  document.getElementById('modpart-btn-salva').disabled=false;
+  document.getElementById('modal-mod-partenza').style.display='flex';
+}
+async function salvaModPartenza(){
+  if(localStorage.getItem('ddt_admin')!=='1'){alert('Solo l\'amministratore può modificare la partenza.');return;}
+  var mp=_modPart,nuovi={},errore='';
+  ORDINE_FASI.forEach(function(f){
+    var t=String(document.getElementById('modpart-'+f).value||'').trim().replace(',','.');
+    var v=t===''?0:Number(t);
+    if(!isFinite(v)||Math.floor(v)!==v)errore=errore||FASI_COL[f][1]+': inserisci un numero intero.';
+    else if(v<0)errore=errore||FASI_COL[f][1]+': i valori negativi non sono ammessi.';
+    nuovi[f]=v;
+  });
+  if(errore){alert(errore);return;}
+  var cambiate=ORDINE_FASI.filter(function(f){return nuovi[f]!==mp.prima[f];});
+  if(!cambiate.length){document.getElementById('modal-mod-partenza').style.display='none';return;}
+  // Rilettura: la partenza in uso deve essere ancora la stessa
+  var saldo=await leggiSaldoFasi('AZZURRA');
+  if(saldo.errore){alert(saldo.errore);return;}
+  if(saldo.data!==mp.data){alert('La partenza in uso è cambiata (ora al '+fmtDataGMA(saldo.data)+'). Riapri il dettaglio e riprova.');document.getElementById('modal-mod-partenza').style.display='none';caricaFasi();return;}
+  // Righe dell'articolo (codice IA convertito in A0 come in calcolaFasi)
+  function up(x){return String(x||'').trim().toUpperCase();}
+  var mappaIA={};(abzCache||[]).forEach(function(r){var ia=up(r.codice_ia),a0=up(r.codice_a0);if(ia&&a0)mappaIA[ia]=a0;});
+  var mie=saldo.righe.filter(function(r){var c=up(r.codice_articolo);return (mappaIA[c]||c)===mp.cod;});
+  var attuali={};ORDINE_FASI.forEach(function(f){attuali[f]=mie.filter(function(r){return r.fase===FASI_DEF[f].s;}).reduce(function(t,r){return t+(Number(r.quantita)||0);},0);});
+  if(ORDINE_FASI.some(function(f){return attuali[f]!==mp.prima[f];})){alert('Nel frattempo la partenza di questo articolo è cambiata. Riapri il dettaglio e riprova.');document.getElementById('modal-mod-partenza').style.display='none';caricaFasi();return;}
+  if(!confirm('Modificare la partenza di '+mp.cod+' al '+fmtDataGMA(mp.data)+'?\n\n'+cambiate.map(function(f){return FASI_COL[f][1]+': '+mp.prima[f]+' → '+nuovi[f];}).join('\n')))return;
+  var c=getConfig(),op=getOperatore()||null,adesso=new Date();
+  var hdr={'Content-Type':'application/json','apikey':c.key,'Authorization':'Bearer '+c.key,'Prefer':'return=minimal'};
+  var nota='corretto a mano'+(op?' da '+op:'')+' il '+adesso.toLocaleString('it-IT',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'});
+  // created_at come le righe gia' salvate della data, cosi' l'intestazione "inserito il" non cambia
+  var creato=saldo.righe.map(function(r){return r.created_at;}).filter(Boolean).sort().pop()||adesso.toISOString();
+  var url=c.url+'/rest/v1/saldo_fasi';
+  try{
+    for(var i=0;i<cambiate.length;i++){
+      var f=cambiate[i],fs=FASI_DEF[f].s,v=nuovi[f];
+      var righe=mie.filter(function(r){return r.fase===fs;});
+      if(v&&righe.length===1){
+        var rp=await fetch(url+'?id=eq.'+righe[0].id,{method:'PATCH',headers:hdr,body:JSON.stringify({quantita:v,note:(righe[0].note?righe[0].note+' · ':'')+nota})});
+        if(!rp.ok)throw new Error(await rp.text());
+        continue;
+      }
+      if(righe.length){
+        var rd=await fetch(url+'?id=in.('+righe.map(function(r){return r.id;}).join(',')+')',{method:'DELETE',headers:hdr});
+        if(!rd.ok)throw new Error(await rd.text());
+      }
+      if(v){
+        var ri=await fetch(url,{method:'POST',headers:hdr,body:JSON.stringify({cliente:'AZZURRA',data_saldo:mp.data,codice_articolo:mp.cod,descrizione:mp.desc||null,fase:fs,quantita:v,origine:'manuale',note:nota,inserito_da:op,created_at:creato})});
+        if(!ri.ok)throw new Error(await ri.text());
+      }
+    }
+  }catch(e){
+    console.error(e);
+    alert('Partenza NON salvata completamente: '+e.message+'\n\nRiapri il dettaglio per vedere i valori attuali.');
+    document.getElementById('modal-mod-partenza').style.display='none';caricaFasi();return;
+  }
+  document.getElementById('modal-mod-partenza').style.display='none';
+  showMsg('msg-fasi','✅ Partenza di '+mp.cod+' al '+fmtDataGMA(mp.data)+' aggiornata.','ok');
+  caricaFasi();
 }
 setInterval(aggiornaFasiAuto,60000);
 document.addEventListener('visibilitychange',function(){if(!document.hidden)aggiornaFasiAuto();});
