@@ -2617,7 +2617,8 @@ async function aggiungiWAEntrata(){
     if(art&&esistenti&&qty){
       var dup=esistenti.find(function(x){
         var dataX=(x.data_inserimento||x.created_at||'').slice(0,10);
-        return dataX===dataSel && x.codice_articolo===art.codice_articolo;
+        // Le righe da foto promemoria non si sommano (come nel modulo manuale)
+        return dataX===dataSel && x.codice_articolo===art.codice_articolo && !isRigaDaFoto(x);
       });
       if(dup){
         var nuovaQty=(dup.quantita||0)+qty;
@@ -3262,7 +3263,8 @@ async function aggiungiWAUscita(){
     if(art&&esistenti&&qty){
       var dup=esistenti.find(function(x){
         var dataX=(x.data_inserimento||x.created_at||'').slice(0,10);
-        return dataX===dataSel && x.codice_articolo===art.codice_articolo;
+        // Le righe da foto promemoria non si sommano (come nel modulo manuale)
+        return dataX===dataSel && x.codice_articolo===art.codice_articolo && !isRigaDaFoto(x);
       });
       if(dup){
         var nuovaQty=(dup.quantita||0)+qty;
@@ -8972,6 +8974,33 @@ async function svuotaImballo(){
   caricaImballo();caricaRiepilogoBer();
 }
 
+// Origine di una riga Imballo, riconosciuta SOLO dalla nota (il database non cambia):
+// 🔁 = creata dal Bypass del Confronto (nota che inizia con BYPASS_NOTA o ALLINEA_NOTA),
+// ✋ = tutto il resto (scritta a mano, confermata dalle ragazze, bypass vecchi senza nota).
+function isRigaImbBypass(r){
+  var n=String((r&&r.note)||'').trim();
+  return n.indexOf(BYPASS_NOTA)===0||n.indexOf(ALLINEA_NOTA)===0;
+}
+function iconaRigaImb(r){return isRigaImbBypass(r)?'🔁':'✋';}
+// Riga di testa di un giorno dentro il gruppo articolo: dettaglio "✋ 37 + 🔁 113 = 150" se
+// nel giorno ci sono piu' righe, e avviso arancione se ci sono righe 🔁 e l'Imballo del
+// giorno supera il WA Uscita dello stesso articolo e giorno (possibile doppione).
+function htmlDettaglioGiornoImb(righe,giorno,waGiorno){
+  var tot=righe.reduce(function(s,r){return s+(Number(r.totale)||0);},0);
+  var conBypass=righe.some(isRigaImbBypass);
+  var wa=null;
+  if(conBypass&&waGiorno){
+    var cod=String(righe[0].codice_articolo||'').trim().toUpperCase();
+    wa=waGiorno[cod+'|'+giorno]||0;
+  }
+  var avviso=wa!==null&&tot>wa;
+  if(righe.length<2&&!avviso)return '';
+  var h='<div style="font-size:12px;padding:4px 0 0;color:#5B2C8D;"><strong>'+escAbb(fmtDataGMA(giorno))+':</strong> '
+    +righe.map(function(r){return iconaRigaImb(r)+' '+(Number(r.totale)||0);}).join(' + ')+' = <strong>'+tot+'</strong></div>';
+  if(avviso)h+='<div style="font-size:12px;margin:2px 0;padding:4px 8px;border-radius:6px;background:#FCE4D6;color:#C55A11;">⚠ Imballo '+tot+' supera il WA Uscita del giorno ('+wa+'): con righe 🔁 dal bypass, possibile doppione.</div>';
+  return h;
+}
+
 async function caricaImballo(){
   var d=await apiGetTutto('imballo',pDal('order=data_inserimento.desc.nullslast,created_at.desc.nullslast,id.desc'));if(!d)return;
   if(document.getElementById('st-imb'))document.getElementById('st-imb').textContent=d.length;
@@ -8988,9 +9017,28 @@ async function caricaImballo(){
     if(!map[k])map[k]={cod:r.codice_articolo,desc:r.articolo,tot:0,righe:[]};
     map[k].tot+=r.totale||0;map[k].righe.push(r);
   });
+  // WA Uscita per codice e data: serve solo per l'avviso doppione sulle righe 🔁
+  var waGiorno=null;
+  if(d.some(isRigaImbBypass)){
+    var wau=await apiGetTutto('whatsapp_uscita',pDal('select=id,codice_articolo,quantita,data_inserimento,created_at&order=id.asc'));
+    if(wau){
+      waGiorno={};
+      wau.forEach(function(w){
+        var kw=String(w.codice_articolo||'').trim().toUpperCase()+'|'+dataRigaLav(w);
+        waGiorno[kw]=(waGiorno[kw]||0)+(Number(w.quantita)||0);
+      });
+    }
+  }
   var html=Object.values(map).map(function(a){
+    // Righe gia' ordinate per data: quelle dello stesso giorno sono una dopo l'altra
+    var perData={};
+    a.righe.forEach(function(r){var g=dataRigaLav(r);(perData[g]=perData[g]||[]).push(r);});
+    var giornoFatto={};
     var righe=a.righe.map(function(r){
-      return '<div class="rsub" style="padding:4px 0;display:flex;align-items:center;gap:8px;">'
+      var g=dataRigaLav(r),testa='';
+      if(!giornoFatto[g]){giornoFatto[g]=true;testa=htmlDettaglioGiornoImb(perData[g],g,waGiorno);}
+      return testa+'<div class="rsub" style="padding:4px 0;display:flex;align-items:center;gap:8px;">'
+        +'<span title="'+(isRigaImbBypass(r)?'Da bypass WA':'Scritta a mano')+'">'+iconaRigaImb(r)+'</span> '
         +r.sequenza+' = <strong>'+r.totale+' pz</strong>'+(r.note?' ('+r.note+')':'')+' <span style="color:#aaa;font-size:10px;">'+htmlDataModificabile('imballo',r)+'</span>'+badgeOperatore(r)
         +'<span style="margin-left:auto;display:flex;gap:4px;">'
           +'<button class="edit-btn" title="Modifica" onclick="apriModaleVern('+r.id+',\''+String(r.articolo||a.desc).replace(/'/g,"\\'")+'\',\''+String(r.sequenza||'').replace(/'/g,"\\'")+'\',\''+String(r.note||'').replace(/'/g,"\\'")+'\',\'imballo\',\'Modifica imballo\')">✎</button>'
@@ -9033,7 +9081,7 @@ async function caricaImballo(){
           +'<span class="row-qty" style="color:'+col+';min-width:36px;">'+r.totale+'</span>'
           +'<div class="row-info" style="flex:1;">'
             +'<div class="rdesc">'+(r.codice_articolo?'<span class="badge badge-ok">'+r.codice_articolo+'</span> ':'')+r.articolo+'</div>'
-            +'<div class="rsub">'+seqStr+(r.note?' · '+r.note:'')+badgeOperatore(r)+'</div>'
+            +'<div class="rsub"><span title="'+(isRigaImbBypass(r)?'Da bypass WA':'Scritta a mano')+'">'+iconaRigaImb(r)+'</span> '+seqStr+(r.note?' · '+r.note:'')+badgeOperatore(r)+'</div>'
           +'</div>'
           +htmlMag(giacenzaRigaMag(ctxMag,{cod:r.codice_articolo,data:dataRigaMag(r),creata:r.created_at||'',tipo:'imballo',qta:r.totale}),r.totale)
           +'<div style="display:flex;gap:4px;align-items:center;">'
@@ -11430,7 +11478,8 @@ async function unisciDuplicatiEntrata(){
   var map={};
   d.forEach(function(r){
     var data=(r.data_inserimento||r.created_at||'').slice(0,10);
-    var k=data+'__'+(r.codice_articolo||r.descrizione||'?');
+    // Le righe da foto promemoria si uniscono solo tra loro, mai con righe a mano
+    var k=data+'__'+(r.codice_articolo||r.descrizione||'?')+(isRigaDaFoto(r)?'__foto':'');
     if(!map[k])map[k]=[];
     map[k].push(r);
   });
@@ -11457,7 +11506,8 @@ async function unisciDuplicatiUscita(){
   var map={};
   d.forEach(function(r){
     var data=(r.data_inserimento||r.created_at||'').slice(0,10);
-    var k=data+'__'+(r.codice_articolo||r.descrizione||'?');
+    // Le righe da foto promemoria si uniscono solo tra loro, mai con righe a mano
+    var k=data+'__'+(r.codice_articolo||r.descrizione||'?')+(isRigaDaFoto(r)?'__foto':'');
     if(!map[k])map[k]=[];
     map[k].push(r);
   });
@@ -11483,6 +11533,9 @@ async function unisciDuplicatiImballo(){
   if(!d||!d.length)return;
   var map={};
   d.forEach(function(r){
+    // Righe 🔁 dal bypass: non si toccano mai (ognuna e' legata alla sua riga WA dalla nota;
+    // unendole o cancellandole come doppione il bypass non le riconoscerebbe piu').
+    if(isRigaImbBypass(r))return;
     var data=(r.data_inserimento||r.created_at||'').slice(0,10);
     var k=data+'__'+(r.codice_articolo||r.articolo||'?');
     if(!map[k])map[k]=[];
