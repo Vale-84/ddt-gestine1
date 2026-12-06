@@ -128,6 +128,14 @@ label { font-size: 12px; color: #666; margin-bottom: 3px; display: block; font-w
 .fasi-grid th:first-child { position: sticky; left: auto; }
 .fasi-grid .fcod { display: block; font-size: 10px; color: #888; }
 .fasi-grid .corto { display: none; }
+.fasi-grid .fic { display: inline-block; width: 1.4em; font-weight: bold; }
+.fasi-filtri { display: flex; gap: 4px; flex-wrap: wrap; }
+.fasi-filtri .btn { width: auto; margin: 0; white-space: nowrap; }
+.fasi-calc { margin-top: 10px; border-top: 1px solid #ccd; padding-top: 6px; }
+.fasi-calc > summary { cursor: pointer; font-size: 13px; font-weight: bold; color: #1F4E79; padding: 6px 0; list-style: none; }
+.fasi-calc > summary::-webkit-details-marker { display: none; }
+.fasi-calc > summary::after { content: ' ▾'; }
+.fasi-calc[open] > summary::after { content: ' ▴'; }
 @media screen and (max-width: 768px) {
   #page-fasi .card { padding: 12px 10px; }
   .fasi-tiles { grid-template-columns: repeat(4, 1fr); gap: 6px; }
@@ -1371,7 +1379,11 @@ details.ext-lis-gr > summary { font-weight: bold; color: #1F4E79; cursor: pointe
       <div class="fasi-tiles" id="fasi-tiles"></div>
       <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:10px;">
         <input class="cerca-input" id="fasi-cerca" placeholder="Filtra per codice o descrizione..." oninput="renderFasi()" autocomplete="off" style="flex:1;min-width:180px;margin:0;">
-        <button class="btn btn-sm btn-gray" id="fasi-btn-anom" style="width:auto;margin:0;white-space:nowrap;display:none;" onclick="setVistaFasi('anomalie')"></button>
+        <div class="fasi-filtri" id="fasi-filtri" style="display:none;">
+          <button type="button" class="btn btn-sm" id="fasi-f-sistemare" onclick="setFiltroFasi('sistemare')">Da sistemare</button>
+          <button type="button" class="btn btn-sm" id="fasi-f-tutti" onclick="setFiltroFasi('tutti')">Tutti</button>
+          <button type="button" class="btn btn-sm" id="fasi-f-negativi" onclick="setFiltroFasi('negativi')">Solo negativi</button>
+        </div>
         <button class="btn btn-sm btn-gray" id="fasi-btn-nova" style="width:auto;margin:0;white-space:nowrap;" onclick="setVistaFasi('nova')">CONTROLLO NOVA</button>
         <button class="btn btn-sm btn-gray" id="fasi-btn-stampa" style="width:auto;margin:0;white-space:nowrap;display:none;" onclick="stampaFasi()">🖨 STAMPA</button>
         <label id="fasi-nz-box" style="display:none;align-items:center;gap:6px;margin:0;font-size:13px;font-weight:normal;white-space:nowrap;"><input type="checkbox" id="fasi-solo-nonzero" checked onchange="renderFasi()" style="width:auto;margin:0;"> Solo differenze</label>
@@ -2366,7 +2378,7 @@ function showPage(name,el){
     var it=document.getElementById('imb-tot');if(it)it.textContent='0';
   }
   if(name==='verniciato'){caricaVerniciatoP();}
-  if(name==='fasi'){_fasi.ord='';_fasi.vista='tabella';renderFasi();caricaFasi();}
+  if(name==='fasi'){_fasi.ord='';_fasi.vista='tabella';_fasi.filtro='sistemare';renderFasi();caricaFasi();}
   if(name==='ddt-entrata')caricaDDTE();
   if(name==='ddt-uscita')caricaDDTU();
   if(name==='magazzino')caricaMagazzino();
@@ -9670,19 +9682,36 @@ var ORDINE_FASI=['grezzo','verniciato','imballato','scarti'];
 // + Differenza (In casa − Nova aperti). Carico non disponibile: valore null, mostrato "—".
 // [nome completo (stampa, nota), intestazione lunga, intestazione corta (telefono), nome riquadro se diverso]
 var FASI_COL={
-  grezzo:['Grezzo ancora da verniciare','Grezzo','GREZ'],
-  verniciato:['Verniciato ancora da imballare','Verniciato','VERN'],
-  imballato:['Imballato ancora da spedire','Imballato','IMB'],
-  scarti:['Scarti da rendere','Scarti','SCA'],
+  grezzo:['Grezzo','Grezzo','GREZ'],
+  verniciato:['Da imballare','Da imballare','DA IMB'],
+  imballato:['Imballati da spedire','Imballati da spedire','DA SPED'],
+  scarti:['Scarti','Scarti','SCA'],
   tot:['In casa','In casa','CASA'],
   car:['Nova aperti','Nova aperti','NOVA'],
   diff:['Differenza','Differenza','DIFF','Differenze']
 };
 var COLS_FASI=ORDINE_FASI.concat(['tot','car','diff']);
 function nomeRiqFasi(k){return FASI_COL[k][3]||FASI_COL[k][0];}
-// vista: 'tabella' | 'anomalie' | 'nova'; ord: colonna di ordinamento della tabella ('' = alfabetico)
+// vista: 'tabella' | 'nova'; ord: colonna di ordinamento della tabella ('' = alfabetico)
 // stampa: ultima lista disegnata (vista, righe, totali), usata da STAMPA per stampare quello che e' a schermo
-var _fasi={vista:'tabella',ord:'',dati:null,n:0,aperto:'',stampa:null};
+// filtro (solo vista 'tabella'): 'sistemare' (⚠ 🔴 ❓) | 'tutti' | 'negativi'
+var _fasi={vista:'tabella',filtro:'sistemare',ord:'',dati:null,n:0,aperto:'',calcAperto:false,stampa:null};
+// Nomi delle fasi nella finestra Modifica partenza (come i campi della finestra)
+var NOMI_PARTENZA={grezzo:'Grezzo',verniciato:'Verniciato',imballato:'Imballato',scarti:'Scarti'};
+// Stato dell'articolo (solo lettura dei valori gia' calcolati): icona + cosa fare.
+// Ordine: fase negativa (❓) prima di tutto; Nova non disponibile (—); In casa = Nova (✅);
+// In casa > Nova (⚠); In casa < Nova (🔴).
+function statoFasi(a){
+  var neg=ORDINE_FASI.filter(function(f){return a.r[f]<0;});
+  if(neg.length)return {k:'neg',ic:'❓',col:'#7030A0',txt:'Negativo in '+neg.map(function(f){return FASI_COL[f][0];}).join(', ')+': controllare'};
+  if(a.nova==null)return {k:'nd',ic:'—',col:'#888',txt:'Nova non disponibile: confronto non possibile'};
+  var dv=a.somma-a.nova,pre='In casa '+a.somma+' – Nova '+a.nova+' → ';
+  if(!dv)return {k:'ok',ic:'✅',col:'#217346',txt:'Tutto a posto (In casa '+a.somma+' = Nova '+a.nova+')'};
+  if(dv>0)return {k:'piu',ic:'⚠',col:'#C55A11',txt:pre+((a.W||0)-(a.E||0)===dv?'mancano DDT Entrata per '+dv:'in casa più di Nova per '+dv+': probabile DDT Entrata mancante')};
+  return {k:'meno',ic:'🔴',col:'#C00000',txt:pre+'da controllare: in casa meno di Nova per '+(-dv)+' (pezzi spediti senza DDT, o imballo/verniciato mancanti)'};
+}
+function daSistemareFasi(a){var k=statoFasi(a).k;return k==='neg'||k==='piu'||k==='meno';}
+function setFiltroFasi(f){_fasi.filtro=f;_fasi.vista='tabella';_fasi.aperto='';renderFasi();}
 // Ordine alfabetico per descrizione (senza descrizione: codice), a parita' per codice
 function cmpAlfaFasi(a,b){return String(a.desc||a.cod).localeCompare(String(b.desc||b.cod),'it',{sensitivity:'base'})||a.cod.localeCompare(b.cod);}
 function valFase(a,k){
@@ -9731,7 +9760,7 @@ function setOrdFasi(k){
   _fasi.vista='tabella';
   renderFasi();
 }
-// Pulsanti "anomalie" e "Controllo Nova": secondo tocco = torna alla tabella
+// Pulsante "Controllo Nova": secondo tocco = torna alla tabella
 function setVistaFasi(v){_fasi.vista=_fasi.vista===v?'tabella':v;_fasi.aperto='';renderFasi();}
 
 async function caricaFasi(silenzioso){
@@ -9863,7 +9892,7 @@ function badgeNegFase(fk,r){
   var t=fk==='grezzo'?'manca entrata grezzo: '+n+' pz':fk==='verniciato'?'manca verniciato: '+n+' pz':fk==='imballato'?'manca imballo: '+n+' pz':fk==='scarti'?'controllare scarti':'⚠ anomalia';
   return ' <span class="badge badge-err" style="white-space:normal;">'+t+'</span>';
 }
-function toggleDettFasi(cod){_fasi.aperto=_fasi.aperto===cod?'':cod;renderFasi();}
+function toggleDettFasi(cod){_fasi.aperto=_fasi.aperto===cod?'':cod;_fasi.calcAperto=false;renderFasi();}
 // Dettaglio dell'articolo: totali del mese (dal 1°) e residui uguali a quelli della vista
 // Contenuto del dettaglio (stesso HTML a schermo e nella stampa del singolo articolo)
 function dettaglioFasiContenuto(a,d){
@@ -9907,6 +9936,21 @@ function dettaglioFasiContenuto(a,d){
   if(!partenza)h+='<div style="font-size:11px;color:#888;margin-top:6px;">Articolo senza partenza al '+fmtDataGMA(d.data)+' (partenza 0).</div>';
   return h;
 }
+// Riassunto in cima al dettaglio: nome, una riga "cosa fare", In casa per fase, Nova aperti.
+// Solo lettura dei valori gia' calcolati (a.r, a.somma, a.nova).
+function riassuntoFasiHtml(a,d){
+  var st=statoFasi(a);
+  var fasi='Grezzo '+a.r.grezzo+' · Da imballare '+a.r.verniciato+' · Imballati da spedire '+a.r.imballato+(a.r.scarti?' · Scarti '+a.r.scarti:'');
+  var nova=a.nova==null
+    ?'Nova aperti: —'+(d.car&&d.car.avviso?' <span style="font-weight:normal;color:#C00000;">('+escAbb(d.car.avviso)+')</span>':'')
+    :'Nova aperti: <strong>'+a.nova+'</strong>'+(d.novaX?' <span style="color:#666;">(inevasi al '+fmtDataGMA(d.novaX).slice(0,5)+')</span>':'');
+  return '<div style="font-size:15px;font-weight:bold;color:#1F4E79;overflow-wrap:anywhere;">'+escAbb(a.desc||a.cod)+'</div>'
+    +(a.desc?'<div style="font-size:11px;color:#888;">'+escAbb(a.cod)+'</div>':'')
+    +'<div style="margin:6px 0;padding:7px 9px;border-radius:8px;background:#fff;border:2px solid '+st.col+';color:'+st.col+';font-weight:bold;font-size:14px;line-height:1.35;overflow-wrap:anywhere;">'+st.ic+' '+escAbb(st.txt)+'</div>'
+    +'<div style="font-size:13px;line-height:1.5;overflow-wrap:anywhere;">In casa <strong>'+a.somma+'</strong>: '+fasi+'</div>'
+    +'<div style="font-size:13px;line-height:1.5;">'+nova+'</div>'
+    +'<div style="font-size:11px;color:#888;margin-top:2px;">Se hai DDT Uscita non ancora scalati in Nova, Nova aperti è più alto del vero.</div>';
+}
 function dettaglioFasiHtml(a,d,ncol){
   var cod=escAbb(a.cod).replace(/'/g,"\\'");
   // STAMPA: stopPropagation, cosi' il tocco non chiude il dettaglio
@@ -9914,20 +9958,22 @@ function dettaglioFasiHtml(a,d,ncol){
   var mod=localStorage.getItem('ddt_admin')==='1'?'<button type="button" class="btn btn-sm btn-orange" style="width:auto;margin:0 8px 0 0;" onclick="event.stopPropagation();apriModPartenza(\''+cod+'\')">✏️ Modifica partenza</button>':'';
   var btn='<div style="text-align:right;margin-top:10px;">'+mod+'<button type="button" class="btn btn-sm btn-gray" style="width:auto;margin:0;" onclick="event.stopPropagation();stampaDettFasi(\''+cod+'\')">🖨 STAMPA</button></div>';
   return '<tr class="fasi-dett"><td colspan="'+ncol+'" style="position:static;white-space:normal;min-width:0;background:#F7FAFD;padding:0;border-bottom:2px solid #1F4E79;">'
-    +'<div style="position:sticky;left:0;box-sizing:border-box;width:100%;max-width:min(520px,calc(100vw - 40px));padding:10px 12px;">'+dettaglioFasiContenuto(a,d)+btn+'</div></td></tr>';
+    +'<div style="position:sticky;left:0;box-sizing:border-box;width:100%;max-width:min(520px,calc(100vw - 40px));padding:10px 12px;">'+riassuntoFasiHtml(a,d)
+    +'<details class="fasi-calc"'+(_fasi.calcAperto?' open':'')+' onclick="event.stopPropagation()" ontoggle="_fasi.calcAperto=this.open"><summary>Mostra calcolo</summary><div style="padding-top:6px;">'+dettaglioFasiContenuto(a,d)+'</div></details>'
+    +btn+'</div></td></tr>';
 }
 
 function renderFasi(){
   var th=document.getElementById('fasi-thead'),tb=document.getElementById('fasi-tbody');
   var nota=document.getElementById('fasi-nota'),tot=document.getElementById('fasi-tot');
   var tiles=document.getElementById('fasi-tiles'),tab=document.getElementById('fasi-table');
-  var bA=document.getElementById('fasi-btn-anom'),bN=document.getElementById('fasi-btn-nova');
+  var bF=document.getElementById('fasi-filtri'),bN=document.getElementById('fasi-btn-nova');
   var d=_fasi.dati;
   document.getElementById('fasi-nz-box').style.display=_fasi.vista==='nova'?'flex':'none';
   bN.className='btn btn-sm '+(_fasi.vista==='nova'?'btn-blue':'btn-gray');
   document.getElementById('fasi-btn-stampa').style.display=d?'':'none';
   _fasi.stampa=null;
-  if(!d){th.innerHTML='';tb.innerHTML='';nota.textContent='';tot.textContent='';tiles.innerHTML='';bA.style.display='none';return;}
+  if(!d){th.innerHTML='';tb.innerHTML='';nota.textContent='';tot.textContent='';tiles.innerHTML='';bF.style.display='none';return;}
   var q=(document.getElementById('fasi-cerca').value||'').trim().toUpperCase();
   var soloNZ=document.getElementById('fasi-solo-nonzero').checked;
   function filtroTesto(a){return !q||(a.cod+' '+a.desc).toUpperCase().indexOf(q)>=0;}
@@ -9949,10 +9995,16 @@ function renderFasi(){
       +(notaRiq[k]?'<div class="ft-nota">'+notaRiq[k]+'</div>':'')+'</button>';
   }).join('');
   var avvisoCar=d.car.disp?'':'<div style="color:#C00000;font-weight:bold;margin-bottom:4px;">⚠ Nova aperti non disponibile: '+escAbb(d.car.avviso)+'</div>';
-  bA.style.display='';
-  bA.textContent=anom.length?anom.length+(anom.length===1?' ANOMALIA':' ANOMALIE'):'NESSUNA ANOMALIA';
-  bA.disabled=!anom.length&&_fasi.vista!=='anomalie';
-  bA.className='btn btn-sm '+(_fasi.vista==='anomalie'?'btn-blue':anom.length?'btn-red':'btn-gray');
+  // Filtri: Da sistemare (⚠ 🔴 ❓) / Tutti / Solo negativi (= elenco anomalie di prima)
+  var fil=_fasi.filtro||'sistemare',inTab=_fasi.vista==='tabella';
+  var nSis=vis.filter(daSistemareFasi).length;
+  bF.style.display='flex';
+  ['sistemare','tutti','negativi'].forEach(function(f){
+    document.getElementById('fasi-f-'+f).className='btn btn-sm '+(inTab&&fil===f?'btn-blue':'btn-gray');
+  });
+  document.getElementById('fasi-f-sistemare').textContent='Da sistemare ('+nSis+')';
+  document.getElementById('fasi-f-tutti').textContent='Tutti ('+vis.length+')';
+  document.getElementById('fasi-f-negativi').textContent='Solo negativi ('+anom.filter(filtroTesto).length+')';
   if(_fasi.vista==='nova'){
     tab.className='rc-table';
     th.innerHTML='<tr><th>Codice</th><th>Descrizione</th><th>Grezzo</th><th>Verniciato</th><th>Imballato</th><th>Scarti</th><th>Somma fasi</th><th>Nova aperti</th><th>Nova aperti − App</th><th>Cosa fare</th></tr>';
@@ -9994,21 +10046,20 @@ function renderFasi(){
     base.lista=l;base.cosa=l.map(cosaFare);base.totTxt=tot.textContent;_fasi.stampa=base;
     return;
   }
-  // Tabella unica (vista 'tabella') o elenco anomalie: stesse colonne, una per fase + In casa + Nova aperti + Differenza
+  // Tabella unica con filtro: stesse colonne, una per fase + In casa + Nova aperti + Differenza
   tab.className='rc-table fasi-grid';
-  var anomV=_fasi.vista==='anomalie',ord=_fasi.ord;
+  var anomV=fil==='negativi',ord=_fasi.ord;
   th.innerHTML='<tr><th>Articolo</th>'+COLS_FASI.map(function(k){
-    return '<th class="fn'+(k==='tot'?' ftot':'')+(!anomV&&k===ord?' ford':'')+'" onclick="setOrdFasi(\''+k+'\')" title="'+FASI_COL[k][0]+' — tocca per ordinare"><span class="lungo">'+FASI_COL[k][1]+'</span><span class="corto">'+FASI_COL[k][2]+'</span></th>';
+    return '<th class="fn'+(k==='tot'?' ftot':'')+(k===ord?' ford':'')+'" onclick="setOrdFasi(\''+k+'\')" title="'+FASI_COL[k][0]+' — tocca per ordinare"><span class="lungo">'+FASI_COL[k][1]+'</span><span class="corto">'+FASI_COL[k][2]+'</span></th>';
   }).join('')+'</tr>';
-  // Anomalie: sempre alfabetico. Tabella: alfabetico, oppure la colonna scelta dal piu' grande.
-  var lista=anomV
-    ?anom.filter(filtroTesto).sort(cmpAlfaFasi)
-    :vis.slice().sort(ord?function(a,b){return valOrdFasi(b,ord)-valOrdFasi(a,ord)||cmpAlfaFasi(a,b);}:cmpAlfaFasi);
-  nota.innerHTML=avvisoCar+(anomV
-    ?'Articoli con almeno una fase negativa (in rosso), in ordine alfabetico: manca un movimento o il saldo iniziale non torna. Tocca una riga per il dettaglio; tocca di nuovo il pulsante o un riquadro per tornare alla tabella.'+avvisoSenza
-    :'Partenza al '+fmtDataGMA(d.data)+' + movimenti dal '+fmtDataGMA(d.data)+' compreso. Articoli con almeno una fase diversa da zero o con Nova aperti diverso da zero, '
-      +(ord?'ordinati '+ordTxtFasi(ord)+' (tocca di nuovo lo stesso riquadro per tornare all\'ordine alfabetico).'
-           :'in ordine alfabetico (tocca un riquadro per ordinare per quella colonna).')
+  // Righe secondo il filtro; ordine alfabetico, oppure la colonna scelta dal piu' grande.
+  var lista=(anomV?anom.filter(filtroTesto):fil==='sistemare'?vis.filter(daSistemareFasi):vis.slice())
+    .sort(ord?function(a,b){return valOrdFasi(b,ord)-valOrdFasi(a,ord)||cmpAlfaFasi(a,b);}:cmpAlfaFasi);
+  var legenda='✅ In casa = Nova · ⚠ In casa più di Nova · 🔴 In casa meno di Nova · ❓ una fase sotto zero · — Nova non disponibile. ';
+  nota.innerHTML=avvisoCar+legenda+(fil==='sistemare'?'<strong>Mostrati solo gli articoli da sistemare (⚠ 🔴 ❓).</strong> ':anomV?'<strong>Mostrati solo gli articoli con una fase sotto zero</strong> (manca un movimento o il saldo iniziale non torna). ':'')
+    +('Partenza al '+fmtDataGMA(d.data)+' + movimenti dal '+fmtDataGMA(d.data)+' compreso. '
+      +(ord?'Ordinati '+ordTxtFasi(ord)+' (tocca di nuovo lo stesso riquadro per tornare all\'ordine alfabetico).'
+           :'In ordine alfabetico (tocca un riquadro per ordinare per quella colonna).')
       +' Grezzo: entrata = il maggiore tra WA Entrata e DDT Entrata dal saldo.'
       +' Nova aperti = inevasi Nova con uscite scalate fino al '+fmtDataGMA(d.novaX)+' + DDT Entrata − DDT Uscita dopo quella data; Differenza = In casa − Nova aperti.'
       +' Tocca una riga per il dettaglio.'+avvisoSenza);
@@ -10017,15 +10068,14 @@ function renderFasi(){
     var neg=anomV?ORDINE_FASI.filter(function(f){return a.r[f]<0;}).map(function(f){return badgeNegFase(f,a.r[f]);}).join(''):'';
     var bd=neg+badgeDiffFasi(a);
     var note=bd?'<div style="margin-top:3px;">'+bd+'</div>':'';
-    var art=a.desc?escAbb(a.desc)+'<span class="fcod">'+escAbb(a.cod)+'</span>':'<strong>'+escAbb(a.cod)+'</strong>';
+    var st=statoFasi(a);
+    var art='<span class="fic" style="color:'+st.col+';" title="'+escAbb(st.txt)+'">'+st.ic+'</span>'+(a.desc?escAbb(a.desc)+'<span class="fcod">'+escAbb(a.cod)+'</span>':'<strong>'+escAbb(a.cod)+'</strong>');
     return '<tr style="cursor:pointer;" onclick="toggleDettFasi(\''+escAbb(a.cod).replace(/'/g,"\\'")+'\')"><td>'+art+note+'</td>'
       +COLS_FASI.map(function(k){var v=valFase(a,k);return '<td class="fn'+(k==='tot'?' ftot':'')+clsValFasi(k,v,{neg:' fneg',zero:' fzero',dpos:' fdpos',dneg:' fdneg'})+'">'+fmtValFasi(v)+'</td>';}).join('')
       +'</tr>'+(_fasi.aperto===a.cod?dettaglioFasiHtml(a,d,nc):'');
-  }).join(''):'<tr><td colspan="'+nc+'" style="text-align:center;padding:14px;color:#999;">'+(anomV?'✅ Nessuna anomalia.':'Nessun articolo.')+'</td></tr>';
-  tot.innerHTML=anomV
-    ?(lista.length?'Anomalie: '+lista.length+(lista.length!==anom.length?' (di '+anom.length+', filtro attivo)':''):'')
-    :(lista.length?'Articoli: '+lista.length:'');
-  _fasi.stampa={vista:_fasi.vista,d:d,q:q,ord:anomV?'':ord,somme:somme,lista:lista,totTxt:tot.textContent,avvisoCar:d.car.disp?'':d.car.avviso};
+  }).join(''):'<tr><td colspan="'+nc+'" style="text-align:center;padding:14px;color:#999;">'+(anomV?'✅ Nessun negativo.':fil==='sistemare'?'✅ Niente da sistemare.':'Nessun articolo.')+'</td></tr>';
+  tot.innerHTML=lista.length?'Articoli: '+lista.length+(fil!=='tutti'?' (di '+vis.length+')':''):'';
+  _fasi.stampa={vista:_fasi.vista,filtro:fil,d:d,q:q,ord:ord,somme:somme,lista:lista,totTxt:tot.textContent,avvisoCar:d.car.disp?'':d.car.avviso};
 }
 
 // STAMPA: quello che e' a schermo (tabella, anomalie o Controllo Nova), stesso filtro e ordine.
@@ -10034,8 +10084,8 @@ function stampaFasi(){
   var S=_fasi.stampa;if(!S){alert('Nessun dato da stampare.');return;}
   var d=S.d,nova=S.vista==='nova',E=escAbb;
   var ora=new Date().toLocaleString('it-IT',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'});
-  var nomeVista=nova?'Controllo Nova':S.vista==='anomalie'?'Elenco anomalie':'Tabella';
-  var ordTxt=nova?'per differenza Nova aperti − App':S.vista==='anomalie'||!S.ord?'alfabetico':ordTxtFasi(S.ord);
+  var nomeVista=nova?'Controllo Nova':S.filtro==='negativi'?'Solo negativi':S.filtro==='sistemare'?'Da sistemare':'Tutti';
+  var ordTxt=nova?'per differenza Nova aperti − App':!S.ord?'alfabetico':ordTxtFasi(S.ord);
   function n(v,extra){return '<td class="n'+(v<0?' neg':v===0?' zero':'')+(extra||'')+'">'+v+'</td>';}
   var testa='<h1>'+E(getCliente())+' — Fasi magazzino</h1>'
     +'<div class="testa"><span>Stampato il <b>'+ora+'</b></span><span>Partenza al <b>'+fmtDataGMA(d.data)+'</b></span>'
@@ -10059,17 +10109,17 @@ function stampaFasi(){
       }).join(''):'<tr><td colspan="10" class="vuoto">'+(S.soloNZ?'Nessuna differenza con Nova.':'Nessun articolo.')+'</td></tr>')
       +'</tbody></table>';
   }else{
-    var anomV=S.vista==='anomalie';
+    var anomV=S.filtro==='negativi';
     corpo=(S.avvisoCar?'<div class="avviso" style="margin-bottom:8px;">⚠ Nova aperti non disponibile: '+E(S.avvisoCar)+'</div>':'')
       +'<table class="dati"><thead><tr><th>Articolo</th>'
       +COLS_FASI.map(function(k){return '<th class="n'+(k==='tot'?' ftot':'')+(k===S.ord?' ford':'')+'">'+FASI_COL[k][0]+'</th>';}).join('')+'</tr></thead><tbody>'
       +(S.lista.length?S.lista.map(function(a){
-        var art=a.desc?E(a.desc)+'<span class="fcod">'+E(a.cod)+'</span>':'<b>'+E(a.cod)+'</b>';
+        var art='<b class="fic">'+statoFasi(a).ic+'</b> '+(a.desc?E(a.desc)+'<span class="fcod">'+E(a.cod)+'</span>':'<b>'+E(a.cod)+'</b>');
         var bd=(anomV?ORDINE_FASI.filter(function(f){return a.r[f]<0;}).map(function(f){return badgeNegFase(f,a.r[f]);}).join(''):'')+badgeDiffFasi(a);
         var note=bd?'<div class="note">'+bd+'</div>':'';
         return '<tr><td>'+art+note+'</td>'+COLS_FASI.map(function(k){var v=valFase(a,k);
           return '<td class="n'+clsValFasi(k,v,{neg:' neg',zero:' zero',dpos:' dpos',dneg:' dneg'})+(k==='tot'?' ftot':'')+'">'+fmtValFasi(v)+'</td>';}).join('')+'</tr>';
-      }).join(''):'<tr><td colspan="'+(1+COLS_FASI.length)+'" class="vuoto">'+(anomV?'Nessuna anomalia.':'Nessun articolo.')+'</td></tr>')
+      }).join(''):'<tr><td colspan="'+(1+COLS_FASI.length)+'" class="vuoto">'+(anomV?'Nessun negativo.':S.filtro==='sistemare'?'Niente da sistemare.':'Nessun articolo.')+'</td></tr>')
       +'</tbody></table>';
   }
   var css='body{font-size:'+(nova?'9px':'10px')+';}'
@@ -10135,7 +10185,9 @@ function stampaDettFasi(cod){
   var ora=new Date().toLocaleString('it-IT',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'});
   var corpo='<h1>'+escAbb(getCliente())+' — Fasi magazzino – dettaglio articolo</h1>'
     +'<div class="testa"><span>Stampato il <b>'+ora+'</b></span></div>'
-    +'<div class="dett">'+dettaglioFasiContenuto(a,d)+'</div>';
+    +'<div class="dett">'+riassuntoFasiHtml(a,d)
+    +'<div style="font-size:12px;font-weight:bold;margin:12px 0 4px;border-top:1px solid #999;padding-top:6px;">Calcolo</div>'
+    +dettaglioFasiContenuto(a,d)+'</div>';
   // Righe del dettaglio: non spezzate tra due pagine
   apriStampaFasi(false,'.dett{max-width:150mm;font-size:12px;}.dett>div{break-inside:avoid;page-break-inside:avoid;}',corpo);
 }
@@ -10171,8 +10223,8 @@ async function salvaModPartenza(){
   ORDINE_FASI.forEach(function(f){
     var t=String(document.getElementById('modpart-'+f).value||'').trim().replace(',','.');
     var v=t===''?0:Number(t);
-    if(!isFinite(v)||Math.floor(v)!==v)errore=errore||FASI_COL[f][1]+': inserisci un numero intero.';
-    else if(v<0)errore=errore||FASI_COL[f][1]+': i valori negativi non sono ammessi.';
+    if(!isFinite(v)||Math.floor(v)!==v)errore=errore||NOMI_PARTENZA[f]+': inserisci un numero intero.';
+    else if(v<0)errore=errore||NOMI_PARTENZA[f]+': i valori negativi non sono ammessi.';
     nuovi[f]=v;
   });
   if(errore){alert(errore);return;}
@@ -10188,7 +10240,7 @@ async function salvaModPartenza(){
   var mie=saldo.righe.filter(function(r){var c=up(r.codice_articolo);return (mappaIA[c]||c)===mp.cod;});
   var attuali={};ORDINE_FASI.forEach(function(f){attuali[f]=mie.filter(function(r){return r.fase===FASI_DEF[f].s;}).reduce(function(t,r){return t+(Number(r.quantita)||0);},0);});
   if(ORDINE_FASI.some(function(f){return attuali[f]!==mp.prima[f];})){alert('Nel frattempo la partenza di questo articolo è cambiata. Riapri il dettaglio e riprova.');document.getElementById('modal-mod-partenza').style.display='none';caricaFasi();return;}
-  if(!confirm('Modificare la partenza di '+mp.cod+' al '+fmtDataGMA(mp.data)+'?\n\n'+cambiate.map(function(f){return FASI_COL[f][1]+': '+mp.prima[f]+' → '+nuovi[f];}).join('\n')))return;
+  if(!confirm('Modificare la partenza di '+mp.cod+' al '+fmtDataGMA(mp.data)+'?\n\n'+cambiate.map(function(f){return NOMI_PARTENZA[f]+': '+mp.prima[f]+' → '+nuovi[f];}).join('\n')))return;
   var c=getConfig(),op=getOperatore()||null,adesso=new Date();
   var hdr={'Content-Type':'application/json','apikey':c.key,'Authorization':'Bearer '+c.key,'Prefer':'return=minimal'};
   var nota='corretto a mano'+(op?' da '+op:'')+' il '+adesso.toLocaleString('it-IT',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'});
