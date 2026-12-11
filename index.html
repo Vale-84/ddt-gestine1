@@ -12919,6 +12919,18 @@ async function leggiImportInevasiNova(input){
     if(dRicaricata)abzCache=dRicaricata;
     _abzSuggCache={};
     renderAbbinamentiAzzurra();
+    // Controllo dopo l'import: rilegge il database e confronta ogni codice con il file
+    // (codici nel file: inevaso = somma Qta Ine e qta_tot_dopo_x = somma calcolata; codici
+    // non nel file: entrambi 0). Solo lettura: segnala, non corregge.
+    var diversiImp=[];
+    if(dRicaricata)dRicaricata.forEach(function(r){
+      var c=(r.codice_ia||'').trim().toUpperCase();if(!c)return;
+      var nelFile=somme.hasOwnProperty(c);
+      var attG=nelFile?somme[c]:0,attT=nelFile?(totDopo[c]||0):0;
+      var dbG=Number(r.giacenza_iniziale)||0,dbT=Number(r.qta_tot_dopo_x)||0;
+      if(dbG!==attG)diversiImp.push(c+' (database '+dbG+', file '+attG+')');
+      else if(dbT!==attT)diversiImp.push(c+' (Qtà TOT dopo la data: database '+dbT+', file '+attT+')');
+    });
     var risImp=await apiUpsert('impostazioni_azzurra',[
       {chiave:'ultimo_import_inevasi_nova_'+getCliente(),valore:new Date().toISOString()},
       {chiave:'inevasi_nova_scalate_fino_'+getCliente(),valore:x}
@@ -12926,7 +12938,17 @@ async function leggiImportInevasiNova(input){
     await aggiornaLabelUltimoImportInevasiNova();
     if(risImp===null){showMsg('msg-abbinamenti-azzurra','Inevasi salvati, ma la data "Uscite scalate fino al" non è stata salvata (errore di connessione): ricarica il file.','err');input.value='';return;}
     var nTotDopo=Object.keys(totDopo).reduce(function(s,k){return s+totDopo[k];},0);
-    showMsg('msg-abbinamenti-azzurra',nuoviArr.length+' nuovi codici, '+(Object.keys(somme).length-nuoviArr.length)+' inevasi aggiornati, '+daAzzerare.length+' azzerati. Uscite scalate fino al '+fmtDataGMA(x)+': carichi dopo questa data '+nTotDopo+' pz.','ok');
+    if(!dRicaricata){
+      showMsg('msg-abbinamenti-azzurra','Import salvato, ma non è stato possibile controllarlo (errore di connessione): riapri Abbinamenti AZZURRA e verifica.','err');
+    } else if(diversiImp.length){
+      // Avviso fisso (showMsg lo toglierebbe dopo 5 secondi): resta finche' non si ricarica
+      var elAvv=document.getElementById('msg-abbinamenti-azzurra');
+      if(elAvv)elAvv.innerHTML='<div class="msg msg-err">⚠ Import salvato, ma '+diversiImp.length+' codici nel database NON corrispondono al file: '
+        +escAbb(diversiImp.slice(0,10).join(', '))+(diversiImp.length>10?' … e altri '+(diversiImp.length-10):'')
+        +'. Ricarica il file e, se restano diversi, avvisa.</div>';
+    } else {
+      showMsg('msg-abbinamenti-azzurra',nuoviArr.length+' nuovi codici, '+(Object.keys(somme).length-nuoviArr.length)+' inevasi aggiornati, '+daAzzerare.length+' azzerati. Uscite scalate fino al '+fmtDataGMA(x)+': carichi dopo questa data '+nTotDopo+' pz. ✅ Controllo: tutti i '+dRicaricata.length+' codici uguali al file.','ok');
+    }
   }catch(e){showMsg('msg-abbinamenti-azzurra','Errore: '+e.message,'err');}
   input.value='';
 }
