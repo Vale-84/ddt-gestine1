@@ -433,6 +433,13 @@ details.ext-lis-gr > summary { font-weight: bold; color: #1F4E79; cursor: pointe
   .det-ddt-colonne { flex-direction: column; align-items: stretch; gap: 0; }
   .det-ddt-colonne > .det-ddt-blocco { flex: none; }
 }
+/* Dettaglio articolo: elenchi in tendina (details/summary), titolo comodo da toccare */
+.det-tendina > summary { list-style: none; display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 4px 6px; font-weight: bold; font-size: 14px; cursor: pointer; border-radius: 6px; background: #F7F9FC; -webkit-tap-highlight-color: transparent; user-select: none; }
+.det-tendina > summary::-webkit-details-marker { display: none; }
+.det-tendina > summary::marker { content: ''; }
+.det-tendina > summary .det-freccia::before { content: '▸'; display: inline-block; width: 14px; color: #555; }
+.det-tendina[open] > summary .det-freccia::before { content: '▾'; }
+.det-tendina > summary .det-conta { font-weight: normal; color: #666; font-size: 13px; }
 </style>
 </head>
 <body>
@@ -10993,7 +11000,8 @@ async function selDettaglioArt(cod,desc){
     var rows=items.length
       ? items.map(function(it){return '<div style="padding:3px 0 3px 18px;font-size:13px;color:#444;">&rarr; '+it.label+': <strong>'+it.qty+'</strong> pz</div>';}).join('')
       : '<div style="padding:3px 0 3px 18px;font-size:13px;color:#999;">(nessun record)</div>';
-    return '<div style="margin-bottom:10px;"><div style="font-weight:bold;font-size:14px;">'+title+': '+total+' pz</div>'+rows+'</div>';
+    // Tendina chiusa di default (si ricostruisce chiusa a ogni cambio articolo)
+    return '<div style="margin-bottom:10px;"><details class="det-tendina"><summary><span class="det-freccia"></span>'+title+': '+total+' pz <span class="det-conta">('+items.length+' '+(items.length===1?'giorno':'giorni')+')</span></summary>'+rows+'</details></div>';
   }
   // Righe DDT con casella di spunta (tutta la riga cliccabile). tipo = 'entrata'/'uscita'.
   // Le spunte sono solo nella pagina: non si salva niente.
@@ -11003,7 +11011,8 @@ async function selDettaglioArt(cod,desc){
           +'<input type="checkbox" class="det-ddt-check" onchange="detDdtAggiorna()" style="width:24px;height:24px;margin:0;flex-shrink:0;cursor:pointer;">'
           +'<span>&rarr; '+it.label+': <strong>'+it.qty+'</strong> pz</span></label>';}).join('')
       : '<div style="padding:3px 0 3px 18px;font-size:13px;color:#999;">(nessun record)</div>';
-    return '<div class="det-ddt-blocco" data-tipo="'+tipo+'" style="margin-bottom:10px;"><div style="font-weight:bold;font-size:14px;">'+title+': '+total+' pz</div>'+rows+'</div>';
+    // Tendina chiusa di default: le spunte e i filtri lavorano sulle righe anche a tendina chiusa
+    return '<div class="det-ddt-blocco" data-tipo="'+tipo+'" style="margin-bottom:10px;"><details class="det-tendina"><summary><span class="det-freccia"></span>'+title+': '+total+' pz <span class="det-conta">('+items.length+' DDT)</span></summary>'+rows+'</details></div>';
   }
   var totEnt=sum(ent,'quantita_ddt');
   var totUsc=sum(usc,'quantita_ddt','quantita');
