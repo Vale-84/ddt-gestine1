@@ -833,7 +833,7 @@ details.ext-lis-gr > summary { font-weight: bold; color: #1F4E79; cursor: pointe
   </div>
   <div class="card" id="entrata-verifica-pdf-nova-card" style="display:none;">
     <h2>Verifica PDF Nova Entrata</h2>
-    <p style="font-size:12px;color:#666;margin-bottom:10px;">Carica un PDF DDT Entrata Nova e confrontalo con i dati già presenti in WA Entrata dell'app (rispetta l'ultima chiusura mese).</p>
+    <p style="font-size:12px;color:#666;margin-bottom:10px;">Carica il PDF dei DDT di entrata esportato da Nova (codici IA) e confrontalo, codice per codice, con i DDT Entrata dell'app dalla prima all'ultima data del PDF. Solo lettura.</p>
     <button class="btn btn-orange" type="button" onclick="apriModaleVerificaPdfNovaEntrata()">VERIFICA PDF NOVA ENTRATA</button>
   </div>
   <div class="card">
@@ -1935,23 +1935,27 @@ details.ext-lis-gr > summary { font-weight: bold; color: #1F4E79; cursor: pointe
 
 <!-- MODAL VERIFICA PDF NOVA ENTRATA (DDT Entrata, solo AZZURRA) -->
 <div class="modal" id="modal-verifica-pdf-nova-entrata">
-  <div class="modal-box" style="max-width:640px;">
+  <div class="modal-box" style="max-width:780px;">
     <h3 style="color:#C55A11;">Verifica PDF Nova Entrata</h3>
-    <label>PDF DDT Entrata Azzurra (un file per DDT — puoi selezionarne più di uno insieme)</label>
-    <input type="file" id="vpne-pdf-inp" accept="application/pdf,.pdf" multiple style="margin-bottom:10px;">
+    <p style="font-size:12px;color:#666;margin-bottom:10px;">PDF dei DDT di entrata AZZURRA esportato da Nova. Codici IA convertiti in A0 (Codici bloccati in Nova, Abbinamenti AZZURRA). Confronto con i DDT Entrata dell'app dalla prima all'ultima data del PDF. Solo lettura.</p>
+    <label>PDF Nova DDT Entrata</label>
+    <input type="file" id="vpne-pdf-inp" accept="application/pdf,.pdf" style="margin-bottom:10px;">
     <div id="vpne-status" style="margin-bottom:10px;"></div>
     <button class="btn btn-orange" onclick="eseguiVerificaPdfNovaEntrata()">Confronta</button>
     <button class="btn btn-gray" onclick="chiudiModaleVerificaPdfNovaEntrata()">Chiudi</button>
     <div id="vpne-risultati" style="display:none;margin-top:14px;">
       <div id="vpne-riepilogo" class="modal-desc"></div>
-      <div class="rc-table-scroll" style="max-height:40vh;">
+      <div id="vpne-avvisi"></div>
+      <label style="display:flex;align-items:center;gap:8px;font-size:14px;margin:8px 0;min-height:36px;cursor:pointer;">
+        <input type="checkbox" id="vpne-solo-diff" checked onchange="setSoloDiffVpne(this.checked)" style="width:20px;height:20px;margin:0;"> Solo differenze
+      </label>
+      <div class="rc-table-scroll" style="max-height:50vh;">
         <table class="rc-table">
-          <thead><tr><th>Codice</th><th>Descrizione</th><th>Tot. PDF Nova</th><th>Tot. WA Entrata</th><th>Differenza</th></tr></thead>
+          <thead><tr><th>Codice A0</th><th>Descrizione</th><th>Nova</th><th>App</th><th>Differenza</th><th>Stato</th></tr></thead>
           <tbody id="vpne-tbody"></tbody>
         </table>
       </div>
-      <button class="btn btn-blue btn-sm" style="margin-top:10px;" onclick="esportaCsvVerificaPdfNovaEntrata(true)">⬇ Esporta differenze in CSV</button>
-      <button class="btn btn-gray btn-sm" style="margin-top:10px;" onclick="esportaCsvVerificaPdfNovaEntrata(false)">⬇ Esporta tutto in CSV</button>
+      <button class="btn btn-blue btn-sm" style="margin-top:10px;" onclick="esportaExcelVerificaPdfNovaEntrata()">⬇ Esporta Excel</button>
     </div>
   </div>
 </div>
@@ -7783,7 +7787,10 @@ function aggiornaFonteVerificaPdfNova(){
 // Riconosce i blocchi DDT (stesso criterio di parsePdfMultiAzzurra: C6+data),
 // ma gestisce anche i due casi particolari richiesti: codice "*" (SENZA_CODICE)
 // e token codice+descrizione uniti senza spazio (tentativo di split via artCache).
-function parsePdfVerificaNova(testo){
+// opz.codiciNoti (facoltativo): {CODICE:true} di codici validi oltre ad artCache (es. i codici IA
+// di Abbinamenti AZZURRA per la Verifica PDF Nova Entrata), cosi' un codice IA lungo non finisce in
+// DA_VERIFICARE. Senza opz il comportamento e' quello di sempre (Verifica PDF Nova Uscita).
+function parsePdfVerificaNova(testo,opz){
   var mesi={gen:1,feb:2,mar:3,apr:4,mag:5,giu:6,lug:7,ago:8,set:9,ott:10,nov:11,dic:12};
   var re=/C6\d{6}(?=\s+\d{1,2}\s+[a-zA-Zàèìòù]{3}\s+\d{4})/g;
   var matches=[],m;
@@ -7820,7 +7827,8 @@ function parsePdfVerificaNova(testo){
       var codRaw=mArt[1],descRaw=mArt[2].trim().replace(/\s+/g,' '),qty=parseQty(mArt[3]);
       if(qty<=0)return;
       if(codRaw==='*'){righeArt.push({cod:'SENZA_CODICE',desc:descRaw,qty:qty});return;}
-      var esisteEsatto=(artCache||[]).some(function(a){return (a.codice_articolo||'').toUpperCase()===codRaw.toUpperCase();});
+      var esisteEsatto=(artCache||[]).some(function(a){return (a.codice_articolo||'').toUpperCase()===codRaw.toUpperCase();})
+        ||!!(opz&&opz.codiciNoti&&opz.codiciNoti[codRaw.toUpperCase()]);
       if(esisteEsatto||codRaw.length<=12){righeArt.push({cod:codRaw,desc:descRaw,qty:qty});return;}
       // Token lungo e non riconosciuto: probabile codice+descrizione uniti senza spazio.
       // Cerca tra i codici noti in artCache quello che è prefisso del token (il più lungo, cioè più specifico).
@@ -8831,15 +8839,27 @@ async function importaPDFMultiEntrata(){
 }
 
 // ── VERIFICA PDF NOVA ENTRATA (DDT Entrata, solo AZZURRA) ─────────────
-// Speculare a "Verifica PDF Nova" (Confronto/Uscita): stesso stile di
-// confronto/tabella, ma qui la fonte fissa e' WA Entrata (whatsapp_righe)
-// filtrata per chiusura_azzurra, non per range date del PDF.
-var _vpneUltimoConfronto=null;
+// Solo lettura, niente scritture nel database. PDF Nova dei DDT di entrata (numeri C6 di Nova,
+// codici IA, un DDT per pagina) contro ddt_entrata AZZURRA dalla prima all'ultima data del PDF.
+// Il PDF non riporta il numero DDT del cliente: confronto per codice A0 (totali del periodo) con
+// dettaglio per data; i numeri DDT di quel giorno sono solo informativi.
+// Righe lette con parsePdfVerificaNova (stesso lettore della Verifica PDF Nova Uscita).
+// IA -> A0 = "Copia per Nova" al contrario (creaConvIaA0).
+// Controllo lettura: pezzi letti di ogni pagina contro il totale stampato da Nova in fondo.
+var _vpne={dati:null,soloDiff:true,aperto:-1};
+var VPNE_STATI={
+  ok:{t:'OK',bg:'#E2EFDA',c:'#217346'},
+  manca_app:{t:'Manca in app',bg:'#FCE4E4',c:'#C00000'},
+  manca_nova:{t:'Manca in Nova',bg:'#FFF2CC',c:'#7B4A00'},
+  diversa:{t:'Quantità diversa',bg:'#FCE4D6',c:'#C55A11'}
+};
 
 function apriModaleVerificaPdfNovaEntrata(){
   document.getElementById('vpne-pdf-inp').value='';
   document.getElementById('vpne-status').innerHTML='';
   document.getElementById('vpne-risultati').style.display='none';
+  document.getElementById('vpne-solo-diff').checked=true;
+  _vpne={dati:null,soloDiff:true,aperto:-1};
   document.getElementById('modal-verifica-pdf-nova-entrata').style.display='flex';
 }
 
@@ -8847,133 +8867,334 @@ function chiudiModaleVerificaPdfNovaEntrata(){
   document.getElementById('modal-verifica-pdf-nova-entrata').style.display='none';
 }
 
+function setSoloDiffVpne(v){_vpne.soloDiff=!!v;_vpne.aperto=-1;renderVerificaPdfNovaEntrataRisultati();}
+function toggleDettVpne(i){_vpne.aperto=_vpne.aperto===i?-1:i;renderVerificaPdfNovaEntrataRisultati();}
+
+// Testo di ogni pagina, righe raggruppate per altezza come negli altri lettori PDF dell'app
+async function testoPaginePdf(file){
+  var pdf=await pdfjsLib.getDocument({data:await file.arrayBuffer()}).promise;
+  var pagine=[];
+  for(var i=1;i<=pdf.numPages;i++){
+    var c=await (await pdf.getPage(i)).getTextContent();
+    var righe={};
+    c.items.forEach(function(s){var y=Math.round(s.transform[5]);(righe[y]=righe[y]||[]).push(s.str);});
+    pagine.push(Object.keys(righe).map(Number).sort(function(a,b){return b-a;}).map(function(y){return righe[y].join(' ');}).join('\n'));
+  }
+  return pagine;
+}
+
+// Totale pezzi che Nova stampa in fondo al DDT (campo "NR. COLLI / packages"): il numero da solo
+// subito dopo la riga "gross weight packages" (o in coda alla stessa riga). null = non trovato.
+function totalePaginaNovaEntrata(testoPagina){
+  var r=testoPagina.split('\n');
+  var reNum=/^(\d{1,3}(?:\.\d{3})+|\d+)(?:,\d+)?$/;
+  for(var i=0;i<r.length;i++){
+    if(!/gross\s+weight/i.test(r[i]))continue;
+    var mStessa=r[i].match(/packages\s+(\d[\d.,]*)\s*$/i);
+    if(mStessa)return parseQty(mStessa[1]);
+    for(var j=i+1;j<=i+3&&j<r.length;j++){
+      var t=r[j].trim();
+      if(reNum.test(t))return parseQty(t);
+    }
+    return null;
+  }
+  return null;
+}
+
+// IA (Nova) -> A0 (app): "Copia per Nova" al contrario.
+// 1) codice sostitutivo di "Codici bloccati in Nova" -> codice bloccato
+// 2) Abbinamenti AZZURRA (codice_ia -> codice_a0)
+// 3) IA senza A0: prefisso IA -> A0, con avviso
+// Codici gia' A0 restano come sono; altri codici restano come sono, con avviso.
+function creaConvIaA0(abz,mSost){
+  function up(s){return String(s||'').trim().toUpperCase();}
+  var mappaIA={},noti={},inv={},avvisi=[],visti={};
+  (abz||[]).forEach(function(x){var ia=up(x.codice_ia),a0=up(x.codice_a0);if(!ia)return;noti[ia]=true;if(a0)mappaIA[ia]=a0;});
+  Object.keys(mSost||{}).forEach(function(b){var s=up(mSost[b]);if(!s)return;(inv[s]=inv[s]||[]).push(up(b));noti[s]=true;});
+  function avv(k,t){if(!visti[k]){visti[k]=true;avvisi.push(t);}}
+  function conv(cod){
+    var c=up(cod);if(!c)return '';
+    if(inv[c]){
+      var orig=c,b=inv[c][0];
+      if(inv[c].length>1)avv('S'+orig,orig+' è il sostitutivo di più codici bloccati ('+inv[c].join(', ')+'): usato '+b);
+      var aB=mappaIA[b]||b.replace(/^IA/,'A0');
+      if(mappaIA[orig]&&mappaIA[orig]!==aB)avv('D'+orig,orig+' ha anche un suo abbinamento ('+mappaIA[orig]+'): usato quello del codice bloccato '+b+' ('+aB+')');
+      c=b;
+    }
+    if(/^A0/.test(c))return c;
+    if(mappaIA[c])return mappaIA[c];
+    if(/^IA/.test(c)){var a=c.replace(/^IA/,'A0');avv('P'+c,c+' → '+a+' (senza A0 in Abbinamenti AZZURRA: convertito col prefisso)');return a;}
+    avv('N'+c,c+' (né IA né A0: confrontato così com\'è)');
+    return c;
+  }
+  return {conv:conv,avvisi:avvisi,noti:noti};
+}
+
 async function eseguiVerificaPdfNovaEntrata(){
   var status=document.getElementById('vpne-status');
-  var files=document.getElementById('vpne-pdf-inp').files;
-  if(!files||!files.length){status.innerHTML='<div class="msg msg-err">Carica un PDF!</div>';return;}
+  var file=document.getElementById('vpne-pdf-inp').files[0];
+  if(!file){status.innerHTML='<div class="msg msg-err">Carica un PDF!</div>';return;}
+  if(getCliente()!=='AZZURRA'){status.innerHTML='<div class="msg msg-err">Per ora la verifica è solo per AZZURRA.</div>';return;}
   document.getElementById('vpne-risultati').style.display='none';
   status.innerHTML='<div style="padding:10px;color:#C55A11;">Lettura PDF...</div>';
   try{
-    function chiaveCod(s){
-      var t=(s||'').trim().toUpperCase();
-      return t||'SENZA_CODICE';
-    }
+    function up(s){return String(s||'').trim().toUpperCase();}
+    function arr(n){return Math.round(n*1000)/1000;}
+    var pagine=await testoPaginePdf(file);
+    var base=await Promise.all([apiGetTutto('abbinamenti_azzurra','order=id.asc'),getMappaSostituzioniNova()]);
+    if(!base[0]){status.innerHTML='<div class="msg msg-err">Errore lettura Abbinamenti AZZURRA: riprova.</div>';return;}
+    var C=creaConvIaA0(base[0],base[1]);
+    var opz={codiciNoti:C.noti};
+    var parse=parsePdfVerificaNova(pagine.join('\n'),opz);
+    if(!parse.ddts.length){status.innerHTML='<div class="msg msg-err">Nessun DDT (C6......) trovato nel PDF.</div>';return;}
 
-    // I DDT Entrata Azzurra arrivano come file singoli separati (un DDT per file),
-    // non come export unico multi-DDT: quindi ogni file va estratto ed elaborato a se',
-    // riusando lo stesso parser di leggiPDF() (parsePdfEntrataSingolo), poi sommiamo
-    // le quantita' di tutti i file/DDT insieme per codice articolo.
-    var mPdf={};
-    var ddtLetti=[];
-    var righeVuote=0;
-    for(var f=0;f<files.length;f++){
-      var file=files[f];
-      var ab=await file.arrayBuffer();var pdf=await pdfjsLib.getDocument({data:ab}).promise;
-      var testo='';
-      for(var i=1;i<=pdf.numPages;i++){var p=await pdf.getPage(i);var c=await p.getTextContent();testo+=(function(c){var righe={};c.items.forEach(function(s){var y=Math.round(s.transform[5]);if(!righe[y])righe[y]=[];righe[y].push(s.str);});var ys=Object.keys(righe).map(Number).sort(function(a,b){return b-a;});return ys.map(function(y){return righe[y].join(' ');}).join('\n');})(c)+'\n';}
-      var parsed=parsePdfEntrataSingolo(testo,file.name);
-      if(!parsed.articoli.length){righeVuote++;continue;}
-      ddtLetti.push(parsed.nddt||file.name);
-      parsed.articoli.forEach(function(r){
-        // Stessa risoluzione codice gia' usata da importaPDFMultiEntrata()/importaDaPDF()
-        var k=chiaveCod(risolviCodiceEntrataPdf(r.cod,r.desc));
-        if(!mPdf[k])mPdf[k]={cod:k,desc:r.desc,tot:0};
-        mPdf[k].tot+=r.qty;
-        if(!mPdf[k].desc&&r.desc)mPdf[k].desc=r.desc;
+    // Controllo lettura pagina per pagina. Una pagina senza totale (DDT su piu' pagine) passa i
+    // suoi pezzi alla pagina dopo: si confronta dove Nova stampa il totale.
+    function pzLetti(testo){return parsePdfVerificaNova(testo,opz).ddts.reduce(function(s,d){return s+d.righe.reduce(function(s2,r){return s2+r.qty;},0);},0);}
+    function nomePag(da,a,t){var nd=(t.match(/C6\d{6}/)||[''])[0];return (da===a?'Pagina '+(a+1):'Pagine '+(da+1)+'-'+(a+1))+(nd?' ('+nd+')':'');}
+    var avvisiPag=[],acc=0,da=-1;
+    pagine.forEach(function(t,i){
+      var letti=pzLetti(t),tot=totalePaginaNovaEntrata(t);
+      if(da<0)da=i;
+      acc=arr(acc+letti);
+      if(tot===null)return;
+      if(arr(tot-acc)!==0)avvisiPag.push(nomePag(da,i,t)+': Nova '+tot+' pz, letti '+acc+' pz');
+      acc=0;da=-1;
+    });
+    if(acc>0)avvisiPag.push(nomePag(da,pagine.length-1,pagine[pagine.length-1])+': totale pezzi Nova non trovato, letti '+acc+' pz');
+
+    var date=parse.ddts.map(function(d){return d.data;}).filter(Boolean).sort();
+    if(!date.length){status.innerHTML='<div class="msg msg-err">Nessuna data DDT riconosciuta nel PDF.</div>';return;}
+    var dal=date[0],al=date[date.length-1];
+    var senzaData=parse.ddts.filter(function(d){return !d.data;}).map(function(d){return d.nddt;});
+
+    status.innerHTML='<div style="padding:10px;color:#C55A11;">Lettura DDT Entrata dell\'app...</div>';
+    var de=await apiGetTutto('ddt_entrata');
+    if(getCliente()!=='AZZURRA')return;
+    if(!de){status.innerHTML='<div class="msg msg-err">Errore lettura DDT Entrata dell\'app: riprova.</div>';return;}
+
+    var m={};
+    function voce(k){return m[k]||(m[k]={cod:k,descNova:'',descApp:'',nova:0,app:0,gg:{}});}
+    function giorno(v,d){return v.gg[d]||(v.gg[d]={nova:0,app:0,ddtNova:[],ddtApp:[]});}
+    function aggiungiNum(a,n){n=String(n||'').trim();if(n&&a.indexOf(n)<0)a.push(n);}
+    parse.ddts.forEach(function(d){
+      d.righe.forEach(function(r){
+        var k=(r.cod==='SENZA_CODICE'||r.cod==='DA_VERIFICARE')?r.cod:C.conv(r.cod);
+        var v=voce(k);
+        v.nova=arr(v.nova+r.qty);
+        if(!v.descNova&&r.desc)v.descNova=r.desc;
+        var g=giorno(v,d.data||'');
+        g.nova=arr(g.nova+r.qty);aggiungiNum(g.ddtNova,d.nddt);
       });
-    }
-    if(!ddtLetti.length){status.innerHTML='<div class="msg msg-err">Nessun articolo riconosciuto nei PDF caricati.</div>';return;}
-
-    // Stesso filtro chiusura_azzurra gia' usato negli altri confronti (Confronto/Riepilogo)
-    var dataChiusuraAz=localStorage.getItem('chiusura_'+getCliente())||'';
-    var we=await apiGetTutto('whatsapp_righe',ORDINE_COME_APIGET);
-    if(!we){status.innerHTML='<div class="msg msg-err">Errore caricamento WA Entrata dell\'app.</div>';return;}
-    var weFiltrate=dataChiusuraAz
-      ? we.filter(function(r){var d=(r.data_inserimento||r.created_at||'').slice(0,10);return !d||d>=dataChiusuraAz;})
-      : we;
-
-    var mConfronto={};
-    weFiltrate.forEach(function(r){
-      var k=chiaveCod(r.codice_articolo);
-      if(!mConfronto[k])mConfronto[k]={cod:k,desc:r.descrizione_articolo||r.descrizione||'',tot:0};
-      mConfronto[k].tot+=Number(r.quantita)||0;
+    });
+    var appSenzaCod=0,nDdtApp={};
+    de.forEach(function(x){
+      var d=dataDDTCarico(x);if(!d||d<dal||d>al)return;
+      var q=Number(x.quantita_ddt)||0;
+      if(!up(x.codice_articolo)){if(q)appSenzaCod++;return;}
+      var v=voce(C.conv(x.codice_articolo));
+      v.app=arr(v.app+q);
+      if(!v.descApp&&x.descrizione)v.descApp=x.descrizione;
+      var g=giorno(v,d);
+      g.app=arr(g.app+q);aggiungiNum(g.ddtApp,x.numero_ddt);
+      if(x.numero_ddt)nDdtApp[String(x.numero_ddt).trim()]=true;
     });
 
-    var codici={};
-    Object.keys(mPdf).forEach(function(k){codici[k]=true;});
-    Object.keys(mConfronto).forEach(function(k){codici[k]=true;});
-    var righeRis=Object.keys(codici).map(function(k){
-      var p=mPdf[k],cf=mConfronto[k];
-      var qtaPdf=p?p.tot:0,qtaConf=cf?cf.tot:0;
-      var artInfo=(artCache||[]).find(function(x){return (x.codice_articolo||'').trim().toUpperCase()===k.toUpperCase();});
-      var desc=(p&&p.desc)||(cf&&cf.desc)||(artInfo?artInfo.descrizione:'')||'';
-      return {cod:k,desc:desc,qtaPdf:qtaPdf,qtaConf:qtaConf,diff:qtaPdf-qtaConf};
+    var artDesc={};(artCache||[]).forEach(function(a){var k=up(a.codice_articolo);if(k&&a.descrizione&&!artDesc[k])artDesc[k]=a.descrizione;});
+    var lista=Object.keys(m).map(function(k){
+      var v=m[k];
+      v.desc=artDesc[k]||v.descNova||v.descApp||'';
+      v.diff=arr(v.nova-v.app);
+      v.stato=v.diff===0?'ok':(v.app===0?'manca_app':(v.nova===0?'manca_nova':'diversa'));
+      v.giorni=Object.keys(v.gg).sort().map(function(d){var g=v.gg[d];return {data:d,nova:g.nova,app:g.app,diff:arr(g.nova-g.app),ddtNova:g.ddtNova,ddtApp:g.ddtApp};});
+      return v;
     });
-    righeRis.sort(function(a,b){
-      var da=a.diff!==0?0:1,db=b.diff!==0?0:1;
-      if(da!==db)return da-db;
-      return (a.cod||'').localeCompare(b.cod||'');
+    lista.sort(function(a,b){
+      var da2=a.diff!==0?0:1,db2=b.diff!==0?0:1;
+      if(da2!==db2)return da2-db2;
+      return (a.desc||a.cod).localeCompare(b.desc||b.cod)||a.cod.localeCompare(b.cod);
     });
+    lista.forEach(function(v,i){v.i=i;});
 
-    var fonteLabel='PDF letti: '+ddtLetti.length+' DDT ('+ddtLetti.join(', ')+') — Confronto con: WA Entrata app'+(dataChiusuraAz?(', dal '+fmtData(dataChiusuraAz)+' (ultima chiusura mese)'):' (tutta la storia, nessuna chiusura mese impostata)');
-    _vpneUltimoConfronto={fonteLabel:fonteLabel,righe:righeRis};
-    renderVerificaPdfNovaEntrataRisultati(_vpneUltimoConfronto);
-    status.innerHTML='<div class="msg msg-ok">Confronto completato: '+ddtLetti.length+' DDT letti, '+righeRis.length+' codici confrontati.'+(righeVuote?(' ⚠️ '+righeVuote+' file senza articoli riconosciuti.'):'')+'</div>';
+    _vpne.dati={
+      file:file.name,dal:dal,al:al,lista:lista,
+      ddtNova:parse.ddts.map(function(d){return d.nddt;}),nDdtApp:Object.keys(nDdtApp).length,nPagine:pagine.length,
+      totNova:arr(lista.reduce(function(s,v){return s+v.nova;},0)),
+      totApp:arr(lista.reduce(function(s,v){return s+v.app;},0)),
+      avvisiPag:avvisiPag,avvisiConv:C.avvisi,nonRisolte:parse.nonRisolte,senzaData:senzaData,appSenzaCod:appSenzaCod
+    };
+    _vpne.aperto=-1;
+    renderVerificaPdfNovaEntrataRisultati();
+    status.innerHTML='';
   }catch(e){
-    status.innerHTML='<div class="msg msg-err">Errore: '+e.message+'</div>';
+    status.innerHTML='<div class="msg msg-err">Errore: '+escAbb(e.message)+'</div>';
   }
 }
 
-function renderVerificaPdfNovaEntrataRisultati(dati){
-  var righe=dati.righe;
-  var totPdf=righe.reduce(function(s,r){return s+r.qtaPdf;},0);
-  var totConf=righe.reduce(function(s,r){return s+r.qtaConf;},0);
-  var diffTot=totPdf-totConf;
-  var nDiff=righe.filter(function(r){return r.diff!==0;}).length;
+function contaStatiVpne(lista){
+  var n={ok:0,manca_app:0,manca_nova:0,diversa:0};
+  lista.forEach(function(v){n[v.stato]++;});
+  n.diff=lista.length-n.ok;
+  return n;
+}
 
+function renderVerificaPdfNovaEntrataRisultati(){
+  var D=_vpne.dati;if(!D)return;
+  var n=contaStatiVpne(D.lista);
+  var diffTot=Math.round((D.totNova-D.totApp)*1000)/1000;
+  var dNova=D.ddtNova.length;
   document.getElementById('vpne-riepilogo').innerHTML=
-    '<div style="margin-bottom:6px;">'+(dati.fonteLabel||'')+'</div>'
-    +'<strong>Totale pezzi PDF Nova:</strong> '+totPdf+' &nbsp; '
-    +'<strong>Totale pezzi WA Entrata:</strong> '+totConf+' &nbsp; '
-    +'<strong>Differenza totale:</strong> <span style="color:'+(diffTot===0?'#217346':'#C00000')+';font-weight:bold;">'+(diffTot>0?'+':'')+diffTot+'</span> &nbsp; '
-    +'<strong>Codici con differenza:</strong> '+nDiff;
+    '<div style="margin-bottom:6px;">Periodo dal <strong>'+fmtDataGMA(D.dal)+'</strong> al <strong>'+fmtDataGMA(D.al)+'</strong> · PDF: '+dNova+' DDT Nova ('+escAbb(D.ddtNova[0])+(dNova>1?' … '+escAbb(D.ddtNova[dNova-1]):'')+') · App: '+D.nDdtApp+' DDT nel periodo</div>'
+    +'<div style="display:flex;flex-wrap:wrap;gap:6px 16px;">'
+      +'<span><strong>Codici OK:</strong> <span style="color:#217346;font-weight:bold;">'+n.ok+'</span></span>'
+      +'<span><strong>Con differenza:</strong> <span style="color:'+(n.diff?'#C00000':'#217346')+';font-weight:bold;">'+n.diff+'</span>'
+        +(n.diff?' <span style="color:#666;">(Manca in app '+n.manca_app+' · Manca in Nova '+n.manca_nova+' · Quantità diversa '+n.diversa+')</span>':'')+'</span>'
+    +'</div>'
+    +'<div style="margin-top:4px;"><strong>Pezzi Nova:</strong> '+D.totNova+' &nbsp; <strong>Pezzi app:</strong> '+D.totApp
+      +' &nbsp; <strong>Differenza:</strong> <span style="color:'+(diffTot===0?'#217346':'#C00000')+';font-weight:bold;">'+(diffTot>0?'+':'')+diffTot+'</span></div>';
 
+  var av=[];
+  if(D.avvisiPag.length){
+    av.push('<div class="msg msg-err" style="display:block;">⚠ Controllo lettura: pezzi letti diversi dal totale Nova, controlla queste pagine nel PDF:<br>'+D.avvisiPag.map(escAbb).join('<br>')+'</div>');
+  }else{
+    av.push('<div class="msg msg-ok" style="display:block;">Controllo lettura: pezzi letti uguali al totale Nova in tutte le '+D.nPagine+' pagine.</div>');
+  }
+  var arancio=[];
+  if(D.nonRisolte.length)arancio.push('Righe del PDF non lette bene (codice DA_VERIFICARE): '+D.nonRisolte.map(function(x){return x.nddt+': '+x.testo;}).join(' | '));
+  if(D.senzaData.length)arancio.push('DDT Nova senza data (non usati per il periodo): '+D.senzaData.join(', '));
+  if(D.appSenzaCod)arancio.push(D.appSenzaCod+' righe DDT Entrata dell\'app senza codice nel periodo (non confrontate)');
+  if(D.avvisiConv.length)arancio.push('Conversione codici: '+D.avvisiConv.join(' | '));
+  if(arancio.length)av.push('<div class="msg" style="display:block;background:#FCE4D6;color:#7B3B00;border:1px solid #F4B183;">'+arancio.map(escAbb).join('<br>')+'</div>');
+  document.getElementById('vpne-avvisi').innerHTML=av.join('');
+
+  var righe=_vpne.soloDiff?D.lista.filter(function(v){return v.diff!==0;}):D.lista;
   var tb=document.getElementById('vpne-tbody');
   if(!righe.length){
-    tb.innerHTML='<tr><td colspan="5" style="text-align:center;padding:20px;color:#999;">Nessun dato</td></tr>';
+    tb.innerHTML='<tr><td colspan="6" style="text-align:center;padding:20px;color:'+(_vpne.soloDiff?'#217346':'#999')+';">'+(_vpne.soloDiff?'Nessuna differenza: tutto combacia ✓':'Nessun dato')+'</td></tr>';
   }else{
-    tb.innerHTML=righe.map(function(r){
-      var ok=r.diff===0;
-      var bg=ok?'#E2EFDA':'#FCE4E4';
-      var colDiff=ok?'#217346':'#C00000';
-      return '<tr style="background-color:'+bg+';">'
-        +'<td><strong>'+(r.cod||'—')+'</strong></td>'
-        +'<td>'+(r.desc||'')+'</td>'
-        +'<td style="text-align:right;">'+r.qtaPdf+'</td>'
-        +'<td style="text-align:right;">'+r.qtaConf+'</td>'
-        +'<td style="text-align:right;color:'+colDiff+';font-weight:bold;">'+(r.diff>0?'+':'')+r.diff+'</td>'
+    tb.innerHTML=righe.map(function(v){
+      var S=VPNE_STATI[v.stato],conDiff=v.diff!==0,aperto=_vpne.aperto===v.i;
+      var h='<tr style="background-color:'+S.bg+';'+(conDiff?'cursor:pointer;':'')+'"'+(conDiff?' onclick="toggleDettVpne('+v.i+')" title="Dettaglio per data"':'')+'>'
+        +'<td style="white-space:nowrap;">'+(conDiff?(aperto?'▾ ':'▸ '):'')+'<strong>'+escAbb(v.cod)+'</strong></td>'
+        +'<td>'+escAbb(v.desc)+'</td>'
+        +'<td style="text-align:right;">'+v.nova+'</td>'
+        +'<td style="text-align:right;">'+v.app+'</td>'
+        +'<td style="text-align:right;color:'+S.c+';font-weight:bold;">'+(v.diff>0?'+':'')+v.diff+'</td>'
+        +'<td style="color:'+S.c+';font-weight:bold;white-space:nowrap;">'+S.t+'</td>'
       +'</tr>';
+      if(aperto){
+        h+='<tr><td colspan="6" style="background:#fff;padding:6px 8px 10px 22px;">'
+          +'<table class="rc-table" style="width:100%;">'
+          +'<thead><tr><th>Data</th><th>Nova</th><th>App</th><th>Differenza</th></tr></thead><tbody>'
+          +v.giorni.map(function(g){
+            var ok=g.diff===0;
+            var info=[];
+            if(g.ddtNova.length)info.push('Nova: '+g.ddtNova.join(', '));
+            if(g.ddtApp.length)info.push('App: '+g.ddtApp.join(', '));
+            return '<tr style="background-color:'+(ok?'#F3F9EF':'#FDF0F0')+';">'
+              +'<td style="white-space:nowrap;">'+(g.data?fmtDataGMA(g.data):'senza data')
+                +(info.length?'<div style="font-size:11px;color:#888;white-space:normal;">DDT '+escAbb(info.join(' · '))+'</div>':'')+'</td>'
+              +'<td style="text-align:right;">'+g.nova+'</td>'
+              +'<td style="text-align:right;">'+g.app+'</td>'
+              +'<td style="text-align:right;font-weight:bold;color:'+(ok?'#217346':'#C00000')+';">'+(g.diff>0?'+':'')+g.diff+'</td>'
+            +'</tr>';
+          }).join('')
+          +'</tbody></table></td></tr>';
+      }
+      return h;
     }).join('');
   }
   document.getElementById('vpne-risultati').style.display='block';
 }
 
-function esportaCsvVerificaPdfNovaEntrata(soloDifferenze){
-  if(!_vpneUltimoConfronto||!_vpneUltimoConfronto.righe.length){alert('Nessun confronto disponibile da esportare.');return;}
-  var righe=soloDifferenze?_vpneUltimoConfronto.righe.filter(function(r){return r.diff!==0;}):_vpneUltimoConfronto.righe;
-  if(!righe.length){alert(soloDifferenze?'Nessuna differenza da esportare: tutto combacia.':'Nessuna riga da esportare.');return;}
-  var bom='﻿';
-  var intestazione='Codice;Descrizione;Tot. PDF Nova;Tot. WA Entrata;Differenza\r\n';
-  var righeCsv=righe.map(function(r){
-    return [r.cod,String(r.desc||'').replace(/;/g,','),r.qtaPdf,r.qtaConf,r.diff].join(';');
-  }).join('\r\n');
-  var csv=bom+intestazione+righeCsv+'\r\n';
-  var blob=new Blob([csv],{type:'text/csv;charset=utf-8;'});
+// Excel: foglio "Verifica" = righe come a video (filtro "Solo differenze" compreso), foglio
+// "Dettaglio per data" = tutti i codici con differenza, giorno per giorno, con i numeri DDT.
+async function esportaExcelVerificaPdfNovaEntrata(){
+  var D=_vpne.dati;
+  if(!D||!D.lista.length){alert('Nessun confronto disponibile da esportare.');return;}
+  var righe=_vpne.soloDiff?D.lista.filter(function(v){return v.diff!==0;}):D.lista;
+  if(!righe.length){alert('Nessuna differenza da esportare: tutto combacia.');return;}
+  var n=contaStatiVpne(D.lista);
+  var intest=['Codice A0','Descrizione','Nova','App','Differenza','Stato'];
+  function valori(v){return [v.cod,v.desc,v.nova,v.app,v.diff,VPNE_STATI[v.stato].t];}
+  var intestDet=['Codice A0','Descrizione','Data','Nova','App','Differenza','DDT Nova','DDT app'];
+  var det=[];
+  D.lista.filter(function(v){return v.diff!==0;}).forEach(function(v){
+    v.giorni.forEach(function(g){det.push({v:v,g:g,val:[v.cod,v.desc,g.data?fmtDataGMA(g.data):'senza data',g.nova,g.app,g.diff,g.ddtNova.join(', '),g.ddtApp.join(', ')]});});
+  });
+  var nomeFile='verifica_pdf_nova_entrata_'+D.dal+'_'+D.al+'.xlsx';
+  var riepilogo='Periodo dal '+fmtDataGMA(D.dal)+' al '+fmtDataGMA(D.al)+'  ·  Righe: '+(_vpne.soloDiff?'solo differenze':'tutte')
+    +'  ·  Codici OK: '+n.ok+'  ·  Con differenza: '+n.diff+' (Manca in app '+n.manca_app+', Manca in Nova '+n.manca_nova+', Quantità diversa '+n.diversa+')';
+  var pezzi='Pezzi Nova: '+D.totNova+'  ·  Pezzi app: '+D.totApp+'  ·  Differenza: '+Math.round((D.totNova-D.totApp)*1000)/1000
+    +'  ·  PDF: '+D.file+' ('+D.ddtNova.length+' DDT Nova)';
+  var ExcelJS;
+  try{ExcelJS=await caricaExcelJS();}
+  catch(e){
+    alert('Non riesco a caricare il modulo Excel con i colori ('+e.message+').\nScarico il file semplice, senza colori.');
+    var wb0=XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb0,XLSX.utils.aoa_to_sheet([intest].concat(righe.map(valori))),'Verifica');
+    XLSX.utils.book_append_sheet(wb0,XLSX.utils.aoa_to_sheet([intestDet].concat(det.map(function(x){return x.val;}))),'Dettaglio per data');
+    XLSX.writeFile(wb0,nomeFile);return;
+  }
+  function argb(hex){return 'FF'+String(hex).replace('#','').toUpperCase();}
+  var bordo={style:'thin',color:{argb:'FFBFBFBF'}},bordi={top:bordo,left:bordo,bottom:bordo,right:bordo};
+  var wb=new ExcelJS.Workbook();wb.creator='DDT Gestione';wb.created=new Date();
+  function foglio(nome,larg,testa,int,dati,numCol){
+    var ws=wb.addWorksheet(nome,{pageSetup:{paperSize:9,orientation:'landscape',fitToPage:true,fitToWidth:1,fitToHeight:0,
+      margins:{left:0.25,right:0.25,top:0.4,bottom:0.45,header:0.2,footer:0.2}}});
+    ws.headerFooter.oddFooter='&L&8Verifica PDF Nova Entrata AZZURRA&R&8Pagina &P di &N';
+    ws.columns=larg.map(function(w){return {width:w};});
+    var NC=int.length,ultimaCol=ws.getColumn(NC).letter;
+    testa.forEach(function(x,i){
+      var r=i+1;ws.mergeCells('A'+r+':'+ultimaCol+r);
+      var c=ws.getCell('A'+r);c.value=x.t;c.font=x.f;c.alignment={vertical:'middle',wrapText:true};
+      ws.getRow(r).height=i===0?20:15;
+    });
+    var rHead=testa.length+2;
+    var rh=ws.getRow(rHead);rh.values=int;rh.height=22;
+    rh.eachCell(function(c,col){
+      c.font={bold:true,size:10};c.fill={type:'pattern',pattern:'solid',fgColor:{argb:'FFD9D9D9'}};
+      c.alignment={vertical:'middle',horizontal:numCol.indexOf(col)>=0?'center':'left',wrapText:true};c.border=bordi;
+    });
+    dati.forEach(function(x,i){
+      var row=ws.getRow(rHead+1+i);row.values=x.val;
+      for(var col=1;col<=NC;col++){
+        var c=row.getCell(col);
+        c.font={size:10};c.border=bordi;
+        c.alignment={vertical:'middle',horizontal:numCol.indexOf(col)>=0?'right':'left',wrapText:col===2};
+        if(x.bg)c.fill={type:'pattern',pattern:'solid',fgColor:{argb:argb(x.bg)}};
+      }
+      row.getCell(1).font={size:10,bold:true};
+      if(x.colDiff)row.getCell(x.colDiff).font={size:10,bold:true,color:{argb:argb(x.c)}};
+      if(x.colStato)row.getCell(x.colStato).font={size:10,bold:true,color:{argb:argb(x.c)}};
+    });
+    ws.pageSetup.printTitlesRow=rHead+':'+rHead;
+    ws.views=[{state:'frozen',ySplit:rHead}];
+  }
+  var testa=[
+    {t:'Verifica PDF Nova Entrata – AZZURRA',f:{bold:true,size:14}},
+    {t:riepilogo,f:{size:10}},
+    {t:pezzi,f:{size:10}}
+  ];
+  if(D.avvisiPag.length)testa.push({t:'Controllo lettura: '+D.avvisiPag.join(' | '),f:{size:10,bold:true,color:{argb:'FFC00000'}}});
+  testa.push({t:'Rossa = Manca in app · Gialla = Manca in Nova · Arancio = Quantità diversa · Codici IA convertiti in A0 · Esportato il '+new Date().toLocaleString('it-IT'),f:{size:9,italic:true,color:{argb:'FF555555'}}});
+  foglio('Verifica',[14,44,10,10,11,17],testa,intest,righe.map(function(v){
+    var S=VPNE_STATI[v.stato];
+    return {val:valori(v),bg:v.stato==='ok'?'':S.bg,c:S.c,colDiff:5,colStato:6};
+  }),[3,4,5]);
+  foglio('Dettaglio per data',[14,40,12,10,10,11,22,22],[
+    {t:'Dettaglio per data – codici con differenza',f:{bold:true,size:14}},
+    {t:'Periodo dal '+fmtDataGMA(D.dal)+' al '+fmtDataGMA(D.al)+'  ·  I numeri DDT sono solo informativi (il PDF Nova non riporta il numero DDT del cliente)',f:{size:10}}
+  ],intestDet,det.map(function(x){
+    var ok=x.g.diff===0;
+    return {val:x.val,bg:ok?'':'#FDF0F0',c:ok?'#217346':'#C00000',colDiff:6};
+  }),[4,5,6]);
+  var buf=await wb.xlsx.writeBuffer();
+  var blob=new Blob([buf],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
   var url=URL.createObjectURL(blob);
-  var a=document.createElement('a');a.href=url;
-  a.download='verifica_pdf_nova_entrata_'+(soloDifferenze?'differenze_':'tutto_')+oggiISO()+'.csv';
-  document.body.appendChild(a);a.click();document.body.removeChild(a);
-  URL.revokeObjectURL(url);
+  var el=document.createElement('a');el.href=url;el.download=nomeFile;
+  document.body.appendChild(el);el.click();document.body.removeChild(el);
+  setTimeout(function(){URL.revokeObjectURL(url);},2000);
 }
 
 // ── IMBALLO ───────────────────────────────────────────────────────────
