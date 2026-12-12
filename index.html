@@ -1174,8 +1174,9 @@ details.ext-lis-gr > summary { font-weight: bold; color: #1F4E79; cursor: pointe
     <input type="text" id="modal-abz-descrizione-ia" placeholder="es. PEDIERA LETTINO T33 BIANCO">
     <label>Codice A0</label>
     <select id="modal-abz-codice-a0" style="padding:10px;font-size:15px;"></select>
-    <br><br>
-    <button class="btn btn-orange" style="padding:12px 20px;font-size:15px;" onclick="salvaModaleAbz()">SALVA</button>
+    <div id="msg-modal-abz" style="margin-top:10px;"></div>
+    <br>
+    <button class="btn btn-orange" id="modal-abz-salva" style="padding:12px 20px;font-size:15px;" onclick="salvaModaleAbz()">SALVA</button>
     <button class="btn btn-gray" style="padding:12px 20px;font-size:15px;" onclick="chiudiModaleAbz()">ANNULLA</button>
   </div>
 </div>
@@ -12616,28 +12617,76 @@ function apriModaleAbz(id){
   document.getElementById('modal-abz-codice-ia').value=r?(r.codice_ia||''):'';
   document.getElementById('modal-abz-descrizione-ia').value=r?(r.descrizione_ia||''):'';
   document.getElementById('modal-abz-codice-a0').value=r?(r.codice_a0||''):'';
+  document.getElementById('msg-modal-abz').innerHTML='';
+  document.getElementById('modal-abz-salva').disabled=false;
   document.getElementById('modal-abz').style.display='flex';
 }
 
 function chiudiModaleAbz(){
   document.getElementById('modal-abz').style.display='none';
+  document.getElementById('msg-modal-abz').innerHTML='';
+}
+
+// Errore dentro la finestra (resta visibile finche' non si corregge o si chiude):
+// il riquadro msg-abbinamenti-azzurra sta in cima alla pagina, nascosto dalla finestra.
+function erroreModaleAbz(txt){
+  var el=document.getElementById('msg-modal-abz');
+  if(el)el.innerHTML='<div class="msg msg-err">'+escHtmlAbz(txt)+'</div>';
+}
+function escHtmlAbz(s){
+  return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+function msgDoppioAbz(codiceIa,altro){
+  var det=altro?' (descrizione: '+(altro.descrizione_ia||'—')+', A0: '+(altro.codice_a0||'nessuno')+')':'';
+  return 'Il codice IA '+codiceIa+' è già usato da un altro abbinamento'+det+'. Elimina o modifica quello prima di usare questo codice.';
 }
 
 async function salvaModaleAbz(){
+  var btn=document.getElementById('modal-abz-salva');
   var idVal=document.getElementById('modal-abz-id').value;
   var id=idVal?Number(idVal):null;
   var codiceIa=(document.getElementById('modal-abz-codice-ia').value||'').trim().toUpperCase().replace(/\s+/g,'');
   var descrizioneIa=(document.getElementById('modal-abz-descrizione-ia').value||'').trim();
   var codiceA0=document.getElementById('modal-abz-codice-a0').value||null;
-  if(!codiceIa){showMsg('msg-abbinamenti-azzurra','Inserisci il Codice IA.','err');return;}
+  document.getElementById('msg-modal-abz').innerHTML='';
+  if(!codiceIa){erroreModaleAbz('Inserisci il Codice IA.');return;}
   var doppio=abzCache.find(function(x){return (x.codice_ia||'').toUpperCase()===codiceIa && x.id!==id;});
-  if(doppio){showMsg('msg-abbinamenti-azzurra','Esiste già un abbinamento con codice IA '+codiceIa+'.','err');return;}
-  if(id){
-    var ok=await apiPatch('abbinamenti_azzurra','id=eq.'+id,{codice_ia:codiceIa,descrizione_ia:descrizioneIa,codice_a0:codiceA0});
-    if(!ok){showMsg('msg-abbinamenti-azzurra','Errore salvataggio.','err');return;}
-  }else{
-    var ris=await apiPost('abbinamenti_azzurra',{codice_ia:codiceIa,descrizione_ia:descrizioneIa,codice_a0:codiceA0});
-    if(!ris){showMsg('msg-abbinamenti-azzurra','Errore salvataggio.','err');return;}
+  if(doppio){erroreModaleAbz(msgDoppioAbz(codiceIa,doppio));return;}
+  var dati={codice_ia:codiceIa,descrizione_ia:descrizioneIa,codice_a0:codiceA0};
+  btn.disabled=true;
+  try{
+    if(id){
+      // Aggiornamento per id, leggendo la risposta di Supabase per mostrare l'errore vero.
+      var c=getConfig();
+      if(!c.url){erroreModaleAbz('Supabase non configurato.');return;}
+      var r;
+      try{
+        r=await fetch(c.url+'/rest/v1/abbinamenti_azzurra?id=eq.'+id,{method:'PATCH',headers:{'Content-Type':'application/json','apikey':c.key,'Authorization':'Bearer '+c.key,'Prefer':'return=representation'},body:JSON.stringify(dati)});
+      }catch(eRete){
+        erroreModaleAbz('Errore di connessione: abbinamento non salvato. Controlla la rete e riprova.');return;
+      }
+      if(!r.ok){
+        var testo=await r.text(),err={};
+        try{err=JSON.parse(testo);}catch(eJ){}
+        if(r.status===409||err.code==='23505'){
+          // Il codice esiste in Supabase ma non nell'elenco caricato: lo rileggo per dire chi lo usa.
+          var altro=await apiGet('abbinamenti_azzurra','codice_ia=eq.'+encodeURIComponent(codiceIa)+'&select=descrizione_ia,codice_a0&limit=1');
+          erroreModaleAbz(msgDoppioAbz(codiceIa,altro&&altro[0]));
+        }else{
+          erroreModaleAbz('Errore salvataggio da Supabase: '+(err.message||testo||('HTTP '+r.status)));
+        }
+        return;
+      }
+      var righe=await r.json().catch(function(){return null;});
+      if(Array.isArray(righe)&&!righe.length){
+        erroreModaleAbz('Abbinamento non trovato: forse è stato eliminato da un altro dispositivo. Premi ANNULLA e poi AGGIORNA.');return;
+      }
+    }else{
+      var ris=await apiPost('abbinamenti_azzurra',dati);
+      if(!ris){erroreModaleAbz('Errore salvataggio: abbinamento non creato.');return;}
+    }
+  }finally{
+    btn.disabled=false;
   }
   chiudiModaleAbz();
   await caricaAbbinamentiAzzurra();
