@@ -148,6 +148,8 @@ label { font-size: 12px; color: #666; margin-bottom: 3px; display: block; font-w
 .ver-grid th.vb-u { background: #2E7D32; }
 .ver-grid tr.vcol th.vb-g { background: #A0703F; }
 .ver-grid tr.vcol th.vb-u { background: #3E8E41; }
+.ver-grid th.vb-o { background: #5B2C8D; }
+.ver-grid tr.vcol th.vb-o { background: #7346A3; }
 .ver-grid .vsep { border-left: 2px solid #1F4E79; }
 .ver-grid td.vneg { color: #C00000; font-weight: bold; background: #fde2e2 !important; }
 .ver-dett-g { font-weight: bold; color: #1F4E79; margin-top: 8px; border-bottom: 1px solid #ccd; padding-bottom: 2px; }
@@ -1443,6 +1445,7 @@ details.ext-lis-gr > summary { font-weight: bold; color: #1F4E79; cursor: pointe
         <button class="btn btn-green btn-sm" id="ver-btn-xlsx" style="width:auto;margin:0;white-space:nowrap;display:none;" onclick="esportaVerificaExcel()">Esporta Excel</button>
         <button class="btn btn-orange btn-sm" style="width:auto;margin:0;white-space:nowrap;" onclick="document.getElementById('ord-az-inp').value='';document.getElementById('ord-az-inp').click()" title="Carica il file ordini AZZURRA (.ods, .xlsx, .xls)">Carica ordini</button>
         <input type="file" id="ord-az-inp" accept=".ods,.xlsx,.xls" style="display:none;" onchange="leggiFileOrdiniAzzurra(this)">
+        <button class="btn btn-sm" style="width:auto;margin:0;white-space:nowrap;background:#5B2C8D;color:#fff;" onclick="apriVediOrdini()" title="Righe d'ordine con data ritiro nel periodo">Vedi ordini</button>
       </div>
       <div id="ver-msg" style="margin-top:8px;"></div>
       <div id="ver-info" style="font-size:12px;color:#666;margin-top:8px;"></div>
@@ -1473,6 +1476,23 @@ details.ext-lis-gr > summary { font-weight: bold; color: #1F4E79; cursor: pointe
     <div style="display:flex;gap:8px;margin-top:10px;">
       <button class="btn btn-green" id="ord-az-btn-ok" onclick="salvaOrdiniAzzurra()">OK, SALVA</button>
       <button class="btn btn-gray" id="ord-az-btn-annulla" onclick="chiudiOrdiniAzzurra()">ANNULLA</button>
+    </div>
+  </div>
+</div>
+
+<!-- VEDI ORDINI AZZURRA (Verifica): righe d'ordine del periodo con SI/NO -->
+<div class="modal" id="modal-vedi-ordini">
+  <div class="modal-box" style="max-width:1000px;">
+    <h3 style="color:#5B2C8D;">Ordini AZZURRA del periodo</h3>
+    <div id="vo-info" style="font-size:12px;color:#666;margin-bottom:6px;"></div>
+    <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:6px;">
+      <input class="cerca-input" id="vo-cerca" placeholder="Filtra per modello o colore..." oninput="renderVediOrdini()" autocomplete="off" style="flex:1;min-width:160px;margin:0;">
+      <div class="fasi-filtri" id="vo-filtri"></div>
+    </div>
+    <div id="msg-modal-vo"></div>
+    <div class="rc-table-scroll" style="max-height:58vh;overflow:auto;"><table class="rc-table" style="font-size:12px;"><thead><tr><th>Foglio</th><th>Modello</th><th>Colore</th><th>Ord.</th><th>Data ritiro</th><th>Ritiro</th><th>Conta</th><th>Nota</th><th>Codici collegati</th><th>Stato</th></tr></thead><tbody id="vo-tbody"></tbody></table></div>
+    <div style="display:flex;gap:8px;margin-top:10px;">
+      <button class="btn btn-gray" onclick="chiudiVediOrdini()">CHIUDI</button>
     </div>
   </div>
 </div>
@@ -10716,6 +10736,8 @@ async function leggiFileOrdiniAzzurra(input){
   box.innerHTML='Lettura di <strong>'+escAbb(file.name)+'</strong>...';
   document.getElementById('ord-az-btn-ok').style.display='none';
   document.getElementById('ord-az-btn-annulla').disabled=false;
+  document.getElementById('ord-az-btn-annulla').textContent='ANNULLA';
+  document.getElementById('ver-msg').innerHTML='';
   document.getElementById('modal-ordini-az').style.display='flex';
   var p;
   try{p=parseOrdiniAzzurra(XLSX.read(await file.arrayBuffer(),{type:'array'}));}
@@ -10833,10 +10855,17 @@ async function salvaOrdiniAzzurra(){
       +(P.daCancellare.length?' Sostituite '+P.daCancellare.length+' righe vecchie.':'')
       +(P.saltati.length?' Fogli saltati: '+P.saltati.map(fmtDataGMA).join(', ')+'.':'')
       +(P.patch.length&&!errPatch?' Aggiornate '+P.patch.length+' righe di altri fogli (doppioni).':'');
-    _ordAz.salvo=false;
-    if(errPatch){errore(escAbb(txt)+'<br>⚠ Non riesco ad aggiornare SI/NO di righe di altri fogli: '+escAbb(errPatch));btnOk.style.display='none';return;}
-    chiudiOrdiniAzzurra();
-    showMsg('ver-msg',escAbb(txt),'ok');
+    // Esito: resta nella finestra (con CHIUDI) e in cima a Verifica finche' non si ricarica un file
+    var titolo='Salvate '+P.nuove.length+' righe in '+P.fogli.length+' fogli';
+    var dett=(nNo?nNo+' righe NO rimandato. ':'')+(P.daCancellare.length?'Sostituite '+P.daCancellare.length+' righe vecchie. ':'')
+      +(P.saltati.length?'Fogli saltati: '+P.saltati.map(fmtDataGMA).join(', ')+'. ':'')
+      +(P.patch.length&&!errPatch?'Aggiornate '+P.patch.length+' righe di altri fogli (doppioni).':'');
+    var box='<div class="msg msg-ok" style="font-size:14px;"><strong>✅ '+escAbb(titolo)+'</strong> ('+P.fogli.map(function(f){return fmtDataGMA(f.data);}).join(', ')+')'+(dett?'<br>'+escAbb(dett):'')+'</div>';
+    if(errPatch)box+='<div class="msg msg-err">⚠ Non riesco ad aggiornare SI/NO di righe di altri fogli: '+escAbb(errPatch)+'</div>';
+    msg.innerHTML=box;
+    document.getElementById('ver-msg').innerHTML=box;
+    btnOk.style.display='none';btnAn.textContent='CHIUDI';
+    if(document.getElementById('ver-dal').value&&document.getElementById('ver-al').value)caricaVerifica();
   }finally{_ordAz.salvo=false;btnOk.disabled=false;btnAn.disabled=false;}
 }
 
@@ -11139,9 +11168,128 @@ var VER_COL=[
   ['de','DDT Entrata','DDT E','g'],['we','WA Entrata','WA E','g'],['ga','Grezzo arrivato','GREZ ARR','g'],
   ['v','Verniciato','VERN','g'],['rg','Rim. grezzo','RIM GR','g'],['mc','Manca carico','MANCA CAR','g'],
   ['i','Imballo','IMB','u'],['du','DDT Uscita','DDT U','u'],['ri','Rim. imballato','RIM IMB','u'],
-  ['ap','Aperto Nova','NOVA','u'],['wu','WA Uscita','WA U','u'],['md','Manca in DDT','MANCA DDT','u'],['dp','DDT in più','DDT +','u']
+  ['ap','Aperto Nova','NOVA','u'],['wu','WA Uscita','WA U','u'],['md','Manca in DDT','MANCA DDT','u'],['dp','DDT in più','DDT +','u'],
+  ['or','Ordini (ritirati)','ORD RIT','o'],['od','Ordini − DDT Uscita','ORD−DDT','o']
 ];
-var VER_BLOCCHI=[['g','GREZZO'],['u','USCITA']];
+var VER_BLOCCHI=[['g','GREZZO'],['u','USCITA'],['o','ORDINI']];
+// Blocco ORDINI: righe di ordini_azzurra con conta = SI e data ritiro nel periodo; per ogni
+// codice della composizione (modello + colore): qta ritiro x pezzi (ritiro vuoto o 0 = qta
+// ordinata). Ordini − DDT Uscita solo per i codici presenti in almeno una composizione
+// (gli altri "—"); rosso se positivo. Non cambia "Da sistemare" ne' il colore della riga.
+// ordini: righe del periodo; comp: composizione_azzurra; keyFn: codice -> A0 (come Verifica).
+function calcolaOrdiniVerifica(ordini,comp,keyFn,dal,al){
+  var cm={},compCod={};
+  comp.forEach(function(c){
+    var k=compChiave(c.modello,c.colore_ordine),cod=keyFn(c.codice_a0);if(!cod)return;
+    (cm[k]||(cm[k]=[])).push({cod:cod,pezzi:Number(c.pezzi)||0,nota:c.nota||''});
+    compCod[cod]=true;
+  });
+  var per={},righe=[],daAbb={},nDaAbb=0,pzDaAbb=0;
+  ordini.forEach(function(o){
+    var dr=String(o.data_ritiro||'').slice(0,10);
+    if(!dr||dr<dal||dr>al)return;
+    var rit=Number(o.qta_ritiro)||0,base=rit>0?rit:(Number(o.qta_ordinata)||0);
+    var k=compChiave(o.modello,o.colore),lk=cm[k]||null;
+    var links=lk?lk.map(function(l){return {cod:l.cod,pezzi:l.pezzi,tot:base*l.pezzi,nota:l.nota};}):null;
+    if(o.conta){
+      if(links)links.forEach(function(l){per[l.cod]=(per[l.cod]||0)+l.tot;});
+      else{
+        var x=daAbb[k]||(daAbb[k]={modello:compModello(o.modello),colore:compColore(o.colore),n:0,pezzi:0});
+        x.n++;x.pezzi+=base;nDaAbb++;pzDaAbb+=base;
+      }
+    }
+    righe.push({o:o,base:base,links:links});
+  });
+  righe.sort(function(a,b){
+    var x=String(a.o.data_ritiro).slice(0,10)+String(a.o.foglio_data).slice(0,10)+compModello(a.o.modello),y=String(b.o.data_ritiro).slice(0,10)+String(b.o.foglio_data).slice(0,10)+compModello(b.o.modello);
+    return x<y?-1:x>y?1:a.o.id-b.o.id;
+  });
+  return {per:per,compCod:compCod,righe:righe,daAbb:Object.keys(daAbb).sort().map(function(k){return daAbb[k];}),nDaAbb:nDaAbb,pzDaAbb:pzDaAbb,nComp:comp.length};
+}
+// Stato di una riga d'ordine: sul totale del codice nel periodo (i DDT non dicono a quale
+// ordine si riferiscono). odMap: codice -> Ordini − DDT Uscita.
+function statoRigaOrdine(x,odMap){
+  if(!x.o.conta)return 'nc';
+  if(!x.links)return 'abb';
+  return x.links.some(function(l){return (odMap[l.cod]||0)>0;})?'manca':'ok';
+}
+var STATO_ORD={nc:['non conta (NO)','#888'],abb:['da abbinare','#C55A11'],manca:['manca in DDT','#C00000'],ok:['coperto da DDT','#217346']};
+function odMapVerifica(d){var m={};(d&&d.lista||[]).forEach(function(a){if(a.od!=null)m[a.cod]=a.od;});return m;}
+function avvisiOrdiniVerifica(d){
+  var a=[],O=d.ord;
+  if(!O){a.push('<span style="color:#C00000;font-weight:bold;">⚠ Ordini o composizione non letti: colonne ORDINI "—". Riprova con ↻.</span>');return a;}
+  a.push('<span style="color:#5B2C8D;">Ordini: '+O.righe.length+' righe con data ritiro nel periodo ('+O.righe.filter(function(x){return x.o.conta;}).length+' SI). Composizioni salvate: '+O.nComp+' righe. Dettaglio con "Vedi ordini".</span>');
+  if(O.nDaAbb){
+    var el=O.daAbb.slice(0,12).map(function(x){return escAbb(x.modello)+' '+escAbb(x.colore||'—');}).join(', ')+(O.daAbb.length>12?', … (altri '+(O.daAbb.length-12)+')':'');
+    a.push('<span style="color:#C55A11;font-weight:bold;">⚠ '+O.nDaAbb+' righe d\'ordine ('+O.pzDaAbb+' pezzi) da abbinare, non contate negli Ordini: composizione mancante per '+el+' → Config, Composizione lettini.</span>');
+  }
+  if(d.ordSenzaData)a.push('<span style="color:#C55A11;">⚠ '+d.ordSenzaData+' righe d\'ordine senza data ritiro: non entrano in nessun periodo.</span>');
+  return a;
+}
+
+// ── VEDI ORDINI (Verifica): righe d'ordine del periodo, SI/NO modificabile ──
+var _vo={filtro:'tutte',salvo:false,cambiato:false};
+function apriVediOrdini(){
+  var d=_ver.dati;
+  if(!d){alert('Scegli il periodo e aspetta il caricamento della Verifica.');return;}
+  if(!d.ord){alert('Ordini non letti: riprova con ↻.');return;}
+  _vo.filtro='tutte';_vo.cambiato=false;
+  document.getElementById('vo-cerca').value='';
+  document.getElementById('msg-modal-vo').innerHTML='';
+  renderVediOrdini();
+  document.getElementById('modal-vedi-ordini').style.display='flex';
+}
+function setFiltroVo(f){_vo.filtro=f;renderVediOrdini();}
+function renderVediOrdini(){
+  var d=_ver.dati;if(!d||!d.ord)return;
+  var O=d.ord,od=odMapVerifica(d),q=(document.getElementById('vo-cerca').value||'').trim().toUpperCase();
+  var tutte=O.righe.map(function(x){return {x:x,s:statoRigaOrdine(x,od)};});
+  var cnt={tutte:tutte.length,manca:0,abb:0,nc:0};
+  tutte.forEach(function(t){if(cnt[t.s]!=null)cnt[t.s]++;});
+  var F=[['tutte','Tutte'],['manca','Manca in DDT'],['abb','Da abbinare'],['nc','NO']];
+  document.getElementById('vo-filtri').innerHTML=F.map(function(f){return '<button type="button" class="btn btn-sm '+(_vo.filtro===f[0]?'btn-blue':'btn-gray')+'" style="width:auto;margin:0;" onclick="setFiltroVo(\''+f[0]+'\')">'+f[1]+' ('+cnt[f[0]]+')</button>';}).join('');
+  var vis=tutte.filter(function(t){
+    if(_vo.filtro!=='tutte'&&t.s!==_vo.filtro)return false;
+    return !q||(t.x.o.modello+' '+t.x.o.colore).toUpperCase().indexOf(q)>=0;
+  });
+  document.getElementById('vo-info').innerHTML='Periodo (data ritiro) dal <strong>'+fmtDataGMA(d.dal)+'</strong> al <strong>'+fmtDataGMA(d.al)+'</strong>. '
+    +'Stato sul totale del codice nel periodo: "manca in DDT" se almeno un codice collegato ha Ordini − DDT Uscita positivo. Tocca SI/NO per cambiarlo (resta "a mano").';
+  document.getElementById('vo-tbody').innerHTML=vis.length?vis.map(function(t){
+    var o=t.x.o,st=STATO_ORD[t.s],oltre=ordRitiroOltre(o);
+    var cod=t.x.links?t.x.links.map(function(l){return '<div style="white-space:nowrap;'+(o.conta?'':'color:#999;')+'">'+escAbb(l.cod)+' ×'+fmtNumOrd(l.pezzi)+' = <strong>'+fmtNumOrd(l.tot)+'</strong>'+((od[l.cod]||0)>0&&o.conta?' <span style="color:#C00000;">(−'+od[l.cod]+')</span>':'')+'</div>';}).join('')
+      :'<span style="color:#C55A11;">nessuna composizione</span>';
+    var notaC=t.x.links?t.x.links.map(function(l){return l.nota;}).filter(function(n,i,arr){return n&&arr.indexOf(n)===i;}).join('; '):'';
+    return '<tr style="'+(oltre?'background:#FCE4D6;':'')+(o.conta?'':'color:#888;')+'">'
+      +'<td>'+fmtDataGMA(String(o.foglio_data).slice(0,10))+'</td><td><strong>'+escAbb(o.modello)+'</strong></td><td>'+escAbb(o.colore||'')+'</td>'
+      +'<td style="text-align:right;">'+fmtNumOrd(o.qta_ordinata)+'</td><td>'+fmtDataGMA(String(o.data_ritiro).slice(0,10))+'</td>'
+      +'<td style="text-align:right;'+(oltre?'color:#C55A11;font-weight:bold;':'')+'">'+fmtNumOrd(o.qta_ritiro)+'</td>'
+      +'<td style="white-space:nowrap;"><button type="button" class="btn btn-sm '+(o.conta?'btn-green':'btn-gray')+'" style="width:auto;margin:0;min-width:44px;" onclick="toggleContaOrdine('+o.id+')"'+(_vo.salvo?' disabled':'')+'>'+(o.conta?'SI':'NO')+'</button>'
+        +(o.conta_manuale?'<div style="font-size:10px;color:#666;">a mano</div>':'')+'</td>'
+      +'<td>'+escAbb(o.nota||'')+(notaC?'<div style="font-size:11px;color:#C55A11;">'+escAbb(notaC)+'</div>':'')+'</td>'
+      +'<td>'+cod+'</td><td style="color:'+st[1]+';font-weight:bold;white-space:nowrap;">'+st[0]+'</td></tr>';
+  }).join(''):'<tr><td colspan="10" style="text-align:center;color:#999;padding:12px;">Nessuna riga d\'ordine'+(_vo.filtro!=='tutte'||q?' col filtro':' con data ritiro nel periodo')+'.</td></tr>';
+}
+async function toggleContaOrdine(id){
+  if(_vo.salvo)return;
+  var msg=document.getElementById('msg-modal-vo');
+  if(localStorage.getItem('ddt_admin')!=='1'){msg.innerHTML='<div class="msg msg-err">Solo l\'amministratore può cambiare SI/NO.</div>';return;}
+  var o=(_ver.raw&&_ver.raw[10]||[]).find(function(x){return x.id===id;});if(!o)return;
+  var nuovo=!o.conta;
+  _vo.salvo=true;renderVediOrdini();
+  msg.innerHTML='<div class="msg msg-ok">Salvataggio...</div>';
+  var e=await ordFetch('PATCH','id=eq.'+id,{conta:nuovo,conta_manuale:true});
+  _vo.salvo=false;
+  if(e){msg.innerHTML='<div class="msg msg-err">Non salvato. Supabase: '+escAbb(e)+'</div>';renderVediOrdini();return;}
+  o.conta=nuovo;o.conta_manuale=true;_vo.cambiato=true;
+  msg.innerHTML='<div class="msg msg-ok">'+escAbb(o.modello+' '+(o.colore||'')+' del '+fmtDataGMA(String(o.data_ritiro).slice(0,10)))+': '+(nuovo?'SI':'NO')+' salvato.</div>';
+  // Ricalcolo con i dati gia' letti (stessi numeri di un ricaricamento)
+  _ver.dati=calcolaVerifica(_ver.raw,_ver.dati.dal,_ver.dati.al,_ver.fasi);
+  renderVerifica();renderVediOrdini();
+}
+function chiudiVediOrdini(){
+  if(_vo.salvo)return;
+  document.getElementById('modal-vedi-ordini').style.display='none';
+}
 function verPrimaDelBlocco(i){return i===0||VER_COL[i-1][3]!==VER_COL[i][3];}
 var VER_TIPI={V:'Verniciato',I:'Imballo',WU:'WA Uscita',DU:'DDT Uscita',WE:'WA Entrata',DE:'DDT Entrata'};
 var VER_ORD_TIPI=['V','I','WU','DU','WE','DE'];
@@ -11180,7 +11328,11 @@ async function caricaVerifica(){
     apiGetTutto('ddt_uscita'),apiGetTutto('ddt_entrata'),apiGetTutto('archivio',fArch),
     apiGetTutto('abbinamenti_azzurra','order=id.asc'),
     apiGet('impostazioni_azzurra','chiave=eq.'+encodeURIComponent('ultimo_import_inevasi_nova_AZZURRA')+'&select=valore&limit=1'),
-    apiGet('impostazioni_azzurra','chiave=eq.'+encodeURIComponent('inevasi_nova_scalate_fino_AZZURRA')+'&select=valore&limit=1')
+    apiGet('impostazioni_azzurra','chiave=eq.'+encodeURIComponent('inevasi_nova_scalate_fino_AZZURRA')+'&select=valore&limit=1'),
+    // Ordini (blocco ORDINI): se non si leggono la Verifica funziona lo stesso, colonne "—"
+    apiGetTutto('ordini_azzurra','data_ritiro=gte.'+dal+'&data_ritiro=lte.'+al+'&order=id.asc'),
+    apiGetTutto('composizione_azzurra','order=id.asc'),
+    apiGet('ordini_azzurra','data_ritiro=is.null&select=id&limit=1000')
   ]),caricaInputFasi()]);
   var res=tutto[0];
   if(n!==_ver.n||getCliente()!=='AZZURRA')return;
@@ -11195,6 +11347,7 @@ async function caricaVerifica(){
   else if(LF.res.some(function(x){return !x;}))fasi.errore='errore di connessione, riprova con ↻';
   else if(!LF.saldo.data)fasi.errore='nessuna partenza salvata in Fasi magazzino';
   else{fasi.data=LF.saldo.data;fasi.dati=calcolaFasi(LF.saldo,LF.res[0],LF.res[1],LF.res[2],LF.res[3],LF.res[4],LF.res[5]);}
+  _ver.raw=res;_ver.fasi=fasi;
   _ver.dati=calcolaVerifica(res,dal,al,fasi);
   var D=_ver.dati;
   info.innerHTML='Periodo dal <strong>'+fmtDataGMA(dal)+'</strong> al <strong>'+fmtDataGMA(al)+'</strong> · aggiornato alle '+D.ora
@@ -11267,6 +11420,10 @@ function calcolaVerifica(r,dal,al,fasi){
     if(!x.codice_articolo){if(q)senza.DE=(senza.DE||0)+1;return;}
     var v=voce(x.codice_articolo,x.descrizione);v.de+=q;v.mov.push({d:d,t:'DE',q:q,n:x.numero_ddt||''});
   });
+  // Blocco ORDINI (r[10] ordini del periodo, r[11] composizione): articoli con ordini entrano
+  // anche senza movimenti. Se non letti: colonne "—" e avviso.
+  var ORD=r[10]&&r[11]?calcolaOrdiniVerifica(r[10],r[11],key,dal,al):null;
+  if(ORD)Object.keys(ORD.per).forEach(function(c){if(ORD.per[c]&&!m[c])voce(c,'');});
   // Rimanenze dalla partenza Fasi (a.r.grezzo / a.r.imballato di calcolaFasi, non ricalcolate).
   // Articoli con una rimanenza diversa da 0 entrano anche senza movimenti nel periodo.
   // Articolo assente da Fasi = rimanenza 0; codici fuori magazzino (Fasi non li conta) = "—".
@@ -11292,9 +11449,11 @@ function calcolaVerifica(r,dal,al,fasi){
     a.stato=a.md>0?'rosso':a.dp>0?'giallo':'';
     a.rimNeg=a.rg<0||a.ri<0;
     a.sistemare=!!a.stato||a.mc>0||a.rimNeg;
+    a.or=ORD?(ORD.per[k]||0):null;
+    a.od=ORD&&ORD.compCod[k]?a.or-a.du:null;
     a.mov.sort(function(x,y){return x.d<y.d?-1:x.d>y.d?1:VER_ORD_TIPI.indexOf(x.t)-VER_ORD_TIPI.indexOf(y.t);});
     return a;
-  }).filter(function(a){return a.v||a.i||a.wu||a.du||a.we||a.de||a.rg||a.ri;}).sort(cmpAlfaFasi);
+  }).filter(function(a){return a.v||a.i||a.wu||a.du||a.we||a.de||a.rg||a.ri||a.or;}).sort(cmpAlfaFasi);
   // Data degli inevasi (come Verifica PDF Nova): "uscite scalate fino al", se manca l'ultimo import
   var impT=r[8]&&r[8].length?r[8][0].valore:'';
   var scal=r[9]&&r[9].length?String(r[9][0].valore||'').slice(0,10):'';
@@ -11307,6 +11466,7 @@ function calcolaVerifica(r,dal,al,fasi){
   var o=new Date();
   return {lista:lista,dal:dal,al:al,senza:senza,dataFasi:fasi.data,erroreFasi:fasi.errore,archSenzaData:archSenzaData,doppi:doppi,nC610:Object.keys(c610).length,
     nIaSenza:lista.filter(function(a){return a.iaSenza;}).length,infoNova:infoNova,avvisoNova:avvisoNova,dataRifNova:dataRif,
+    ord:ORD,ordSenzaData:r[12]?r[12].length:0,
     ora:String(o.getHours()).padStart(2,'0')+':'+String(o.getMinutes()).padStart(2,'0')};
 }
 
@@ -11329,12 +11489,13 @@ function renderVerifica(){
   var fil=_ver.filtro==='tutti'?'tutti':'sistemare';
   var lista=fil==='tutti'?vis:sis;
   // Riquadri: articoli mostrati dal filtro testo (non dal filtro Da sistemare/Tutti)
-  var sMd=0,sDp=0,sMc=0,nR=0,nG=0,nC=0;
-  vis.forEach(function(a){sMd+=a.md;sDp+=a.dp;sMc+=a.mc;if(a.md)nR++;else if(a.dp)nG++;if(a.mc)nC++;});
+  var sMd=0,sDp=0,sMc=0,nR=0,nG=0,nC=0,sOd=0,nOd=0;
+  vis.forEach(function(a){sMd+=a.md;sDp+=a.dp;sMc+=a.mc;if(a.md)nR++;else if(a.dp)nG++;if(a.mc)nC++;if(a.od>0){sOd+=a.od;nOd++;}});
   function tile(lab,v,col,nt){return '<div class="fasi-tile"><div class="ft-lab">'+lab+'</div><div class="ft-num"'+(v?' style="color:'+col+';"':'')+'>'+v+'</div><div class="ft-nota">'+nt+'</div></div>';}
   tiles.innerHTML=tile('Pezzi da aggiungere in DDT',sMd,'#C00000','righe rosse: '+nR+' articol'+(nR===1?'o':'i'))
     +tile('Pezzi DDT in più',sDp,'#7B4A00','righe gialle: '+nG+' articol'+(nG===1?'o':'i'))
-    +tile('Articoli con carico mancante',nC,'#C55A11','pezzi: '+sMc);
+    +tile('Articoli con carico mancante',nC,'#C55A11','pezzi: '+sMc)
+    +tile('Pezzi ordinati non in DDT',d.ord?sOd:'—',d.ord?'#C00000':'#888',d.ord?'Ordini − DDT Uscita: '+nOd+' articol'+(nOd===1?'o':'i'):'ordini non letti');
   bF.style.display='flex';
   document.getElementById('ver-f-sistemare').className='btn btn-sm '+(fil==='sistemare'?'btn-blue':'btn-gray');
   document.getElementById('ver-f-tutti').className='btn btn-sm '+(fil==='tutti'?'btn-blue':'btn-gray');
@@ -11347,7 +11508,9 @@ function renderVerifica(){
     +'<span style="background:#FCE4D6;color:#C55A11;padding:0 4px;">Manca carico</span> = WA Entrata più del DDT Entrata. '
     +'<span style="color:#C00000;font-weight:bold;">Rimanenza rossa</span> = sotto zero (manca un movimento o la partenza non torna). '
     +'Grezzo arrivato = il maggiore tra DDT Entrata e WA Entrata. '
-    +'DDT Uscita senza i DDT scarti C610; Verniciato senza scarti, riparati e riporti. Tocca una riga per il dettaglio per data.';
+    +'DDT Uscita senza i DDT scarti C610; Verniciato senza scarti, riparati e riporti. Tocca una riga per il dettaglio per data.'
+    +'<br><span style="color:#5B2C8D;font-weight:bold;">ORDINI</span>: Ordini (ritirati) = qtà ritiro × pezzi della composizione (ritiro vuoto o 0 = qtà ordinata), solo righe SI con data ritiro nel periodo. '
+    +'<span style="color:#C00000;font-weight:bold;">Ordini − DDT Uscita rosso</span> = ordinato più del DDT. "—" = codice in nessuna composizione.';
   // Intestazione su due righe: blocchi GREZZO / USCITA (colori diversi), poi le colonne
   th.innerHTML='<tr class="vgrp"><th rowspan="2" class="vart">Articolo</th>'+VER_BLOCCHI.map(function(b){
       var n=VER_COL.filter(function(c){return c[3]===b[0];}).length;
@@ -11368,6 +11531,7 @@ function renderVerifica(){
         else if(c[0]==='mc')cls+=' vcar';
         else if(c[0]==='md'){cls+=' vbold';st=' style="color:#C00000;"';}
         else if(c[0]==='dp'){cls+=' vbold';st=' style="color:#7B4A00;"';}
+        else if(c[0]==='od'&&v>0){cls+=' vbold';st=' style="color:#C00000;background:#FCE4E4;"';}
         return '<td class="'+cls+'"'+st+'>'+(v==null?'—':v)+'</td>';
       }).join('')+'</tr>'+(_ver.aperto===a.cod?dettaglioVerificaHtml(a,nc,d):'');
   }).join(''):'<tr><td colspan="'+nc+'" style="text-align:center;padding:14px;color:#999;">'+(fil==='sistemare'?'✅ Niente da sistemare nel periodo.':'Nessun articolo con movimenti nel periodo.')+'</td></tr>';
@@ -11383,8 +11547,9 @@ function renderVerifica(){
   if(d.doppi)a.push('<span style="color:#C00000;font-weight:bold;">⚠ '+d.doppi+' righe d\'archivio uguali a una riga delle tabelle di lavoro (stesso codice, giorno e quantità): possibili doppioni, segnati con ⚠ nel dettaglio.</span>');
   if(d.archSenzaData)a.push('<span style="color:#C55A11;">⚠ '+d.archSenzaData+' righe d\'archivio senza data: non contate.</span>');
   if(d.nIaSenza)a.push('<span style="color:#C55A11;">⚠ '+d.nIaSenza+' codici IA senza codice A0 in Abbinamenti AZZURRA (righe a parte, segnate "IA senza A0").</span>');
+  a=a.concat(avvisiOrdiniVerifica(d));
   avv.innerHTML=a.join('<br>');
-  _ver.mostrata={lista:lista,filtro:fil,q:q,somme:{md:sMd,dp:sDp,mc:sMc,nC:nC}};
+  _ver.mostrata={lista:lista,filtro:fil,q:q,somme:{md:sMd,dp:sDp,mc:sMc,nC:nC,od:sOd,nOd:nOd}};
 }
 
 function dettaglioVerificaHtml(a,nc,D){
@@ -11400,6 +11565,8 @@ function dettaglioVerificaHtml(a,nc,D){
       +(a.mc?' → <span style="color:#C55A11;font-weight:bold;">manca carico '+a.mc+'</span>':'')+'</div>'
     +'<div style="font-size:13px;line-height:1.5;">Grezzo arrivato (il maggiore) <strong>'+a.ga+'</strong> · Verniciato <strong>'+a.v+'</strong> · Aperto Nova <strong>'+(a.ap==null?'—':a.ap)+'</strong></div>';
   function rimTxt(v){return v==null?'—':'<strong'+(v<0?' style="color:#C00000;"':'')+'>'+v+'</strong>'+(v<0?' <span style="color:#C00000;">(negativo)</span>':'');}
+  if(a.or||a.od!=null)h+='<div style="font-size:13px;line-height:1.5;">Ordini (ritirati) <strong>'+(a.or==null?'—':a.or)+'</strong> · Ordini − DDT Uscita '
+    +(a.od==null?'—':'<strong'+(a.od>0?' style="color:#C00000;"':'')+'>'+a.od+'</strong>'+(a.od>0?' <span style="color:#C00000;">(ordinato più del DDT)</span>':''))+'</div>';
   h+='<div style="font-size:13px;line-height:1.5;">Rim. grezzo '+rimTxt(a.rg)+' · Rim. imballato '+rimTxt(a.ri)+'</div>'
     +'<div style="font-size:11px;color:#888;">'+(D&&D.dataFasi?'Rimanenze dalla partenza del '+fmtDataGMA(D.dataFasi)+' a oggi, come in Fasi magazzino (dettaglio del conto in Fasi magazzino).':'Rimanenze non disponibili.')+'</div>';
   h+=giorni.map(function(g){
@@ -11412,6 +11579,41 @@ function dettaglioVerificaHtml(a,nc,D){
   }).join('');
   return '<tr class="fasi-dett"><td colspan="'+nc+'" style="position:static;white-space:normal;min-width:0;background:#F7FAFD;padding:0;border-bottom:2px solid #1F4E79;">'
     +'<div style="position:sticky;left:0;box-sizing:border-box;width:100%;max-width:min(520px,calc(100vw - 40px));padding:10px 12px;">'+h+'</div></td></tr>';
+}
+
+// Foglio "Ordini" dell'export: tutte le righe d'ordine del periodo (come Vedi ordini, senza filtri)
+var ORD_XLS_INTEST=['Foglio del','Modello','Colore','Qtà ordinata','Data ritiro','Qtà ritiro','Conta','A mano','Nota','Codici collegati','Pezzi contati','Stato'];
+function righeOrdiniExcel(D){
+  var od=odMapVerifica(D);
+  return D.ord.righe.map(function(x){
+    var o=x.o;
+    return [fmtDataGMA(String(o.foglio_data).slice(0,10)),o.modello,o.colore||'',o.qta_ordinata,fmtDataGMA(String(o.data_ritiro).slice(0,10)),o.qta_ritiro,
+      o.conta?'SI':'NO',o.conta_manuale?'sì':'',o.nota||'',
+      x.links?x.links.map(function(l){return l.cod+' x'+l.pezzi+' = '+l.tot;}).join('; '):'nessuna composizione',
+      x.links&&o.conta?x.links.reduce(function(s,l){return s+l.tot;},0):0,
+      STATO_ORD[statoRigaOrdine(x,od)][0]];
+  });
+}
+function foglioOrdiniExcel(wb,D,argb,bordi){
+  var ws=wb.addWorksheet('Ordini',{pageSetup:{paperSize:9,orientation:'landscape',fitToPage:true,fitToWidth:1,fitToHeight:0}});
+  ws.columns=[11,24,16,10,11,10,7,7,16,46,10,16].map(function(w){return {width:w};});
+  ws.mergeCells('A1:L1');
+  var t=ws.getCell('A1');t.value='Ordini AZZURRA con data ritiro dal '+fmtDataGMA(D.dal)+' al '+fmtDataGMA(D.al)+' · Arancio = qtà ritiro maggiore della qtà ordinata · Stato sul totale del codice nel periodo';
+  t.font={bold:true,size:11};
+  var rh=ws.getRow(3);rh.values=ORD_XLS_INTEST;
+  rh.eachCell(function(c){c.font={bold:true,size:10,color:{argb:'FFFFFFFF'}};c.fill={type:'pattern',pattern:'solid',fgColor:{argb:'FF5B2C8D'}};c.border=bordi;c.alignment={vertical:'middle',wrapText:true};});
+  var COLST={'non conta (NO)':'FF888888','da abbinare':'FFC55A11','manca in DDT':'FFC00000','coperto da DDT':'FF217346'};
+  righeOrdiniExcel(D).forEach(function(v,i){
+    var x=D.ord.righe[i],row=ws.getRow(4+i);row.values=v;
+    var oltre=ordRitiroOltre(x.o);
+    row.eachCell({includeEmpty:true},function(c,col){
+      c.font=x.o.conta?{size:10}:{size:10,color:{argb:'FF888888'}};c.border=bordi;c.alignment={vertical:'top',wrapText:col===10};
+      if(oltre)c.fill={type:'pattern',pattern:'solid',fgColor:{argb:'FFFCE4D6'}};
+    });
+    row.getCell(12).font={size:10,bold:true,color:{argb:COLST[v[11]]}};
+  });
+  ws.views=[{state:'frozen',ySplit:3}];
+  ws.autoFilter='A3:L3';
 }
 
 // Esporta Excel: le righe a schermo (stesso filtro), stesse colonne e stessi colori.
@@ -11427,13 +11629,15 @@ async function esportaVerificaExcel(){
   catch(e){
     alert('Non riesco a caricare il modulo Excel con i colori ('+e.message+').\nScarico il file semplice, senza colori.');
     var ws0=XLSX.utils.aoa_to_sheet([intest].concat(S.lista.map(valori)));
-    var wb0=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb0,ws0,'Verifica');XLSX.writeFile(wb0,nomeFile);return;
+    var wb0=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb0,ws0,'Verifica');
+    if(D.ord)XLSX.utils.book_append_sheet(wb0,XLSX.utils.aoa_to_sheet([ORD_XLS_INTEST].concat(righeOrdiniExcel(D))),'Ordini');
+    XLSX.writeFile(wb0,nomeFile);return;
   }
   function argb(hex){return 'FF'+String(hex).replace('#','').toUpperCase();}
   var NC=intest.length;
   // Colonna Excel (1 = Codice) del campo di VER_COL: i colori seguono il nome, non la posizione
   function colDi(k){for(var i=0;i<VER_COL.length;i++)if(VER_COL[i][0]===k)return 3+i;return 0;}
-  var COL_BLOCCO={g:'#8B5A2B',u:'#2E7D32'};
+  var COL_BLOCCO={g:'#8B5A2B',u:'#2E7D32',o:'#5B2C8D'};
   var wb=new ExcelJS.Workbook();wb.creator='DDT Gestione';wb.created=new Date();
   var ws=wb.addWorksheet('Verifica',{pageSetup:{paperSize:9,orientation:'landscape',fitToPage:true,fitToWidth:1,fitToHeight:0,
     margins:{left:0.25,right:0.25,top:0.4,bottom:0.45,header:0.2,footer:0.2}}});
@@ -11444,13 +11648,13 @@ async function esportaVerificaExcel(){
   var adesso=new Date();
   var testa=[
     {t:'Verifica – AZZURRA',f:{bold:true,size:14}},
-    {t:'Periodo dal '+fmtDataGMA(D.dal)+' al '+fmtDataGMA(D.al)+'  ·  Righe: '+filtroTxt+'  ·  Pezzi da aggiungere in DDT: '+S.somme.md+'  ·  Pezzi DDT in più: '+S.somme.dp+'  ·  Articoli con carico mancante: '+S.somme.nC,f:{size:10}},
+    {t:'Periodo dal '+fmtDataGMA(D.dal)+' al '+fmtDataGMA(D.al)+'  ·  Righe: '+filtroTxt+'  ·  Pezzi da aggiungere in DDT: '+S.somme.md+'  ·  Pezzi DDT in più: '+S.somme.dp+'  ·  Articoli con carico mancante: '+S.somme.nC+(D.ord?'  ·  Pezzi ordinati non in DDT: '+S.somme.od:''),f:{size:10}},
     {t:D.infoNova,f:{size:10}}
   ];
   if(D.avvisoNova)testa.push({t:D.avvisoNova,f:{size:10,bold:true,color:{argb:'FFC55A11'}}});
   testa.push(D.dataFasi?{t:'Rimanenze calcolate dalla partenza del '+fmtDataGMA(D.dataFasi).slice(0,5)+' a oggi (come Fasi magazzino); le altre colonne sono del periodo.',f:{size:10}}
     :{t:'Rimanenze non disponibili: '+(D.erroreFasi||'partenza Fasi non letta')+'.',f:{size:10,bold:true,color:{argb:'FFC00000'}}});
-  testa.push({t:'Rossa = Manca in DDT (da fatturare) · Gialla = DDT in più (controllare) · Arancio = Manca carico · Rimanenza in rosso = negativa · Grezzo arrivato = il maggiore tra DDT Entrata e WA Entrata · DDT Uscita senza C610 · Esportato il '+adesso.toLocaleString('it-IT'),f:{size:9,italic:true,color:{argb:'FF555555'}}});
+  testa.push({t:'Rossa = Manca in DDT (da fatturare) · Gialla = DDT in più (controllare) · Arancio = Manca carico · Rimanenza in rosso = negativa · Grezzo arrivato = il maggiore tra DDT Entrata e WA Entrata · DDT Uscita senza C610 · ORDINI: Ordini (ritirati) = qtà ritiro × pezzi della composizione (ritiro vuoto o 0 = ordinata), solo righe SI con data ritiro nel periodo; Ordini − DDT Uscita in rosso = ordinato più del DDT; — = codice in nessuna composizione · Esportato il '+adesso.toLocaleString('it-IT'),f:{size:9,italic:true,color:{argb:'FF555555'}}});
   testa.forEach(function(x,i){
     var n=i+1;ws.mergeCells('A'+n+':'+ultimaCol+n);
     var c=ws.getCell('A'+n);c.value=x.t;c.font=x.f;c.alignment={vertical:'middle',wrapText:true};
@@ -11472,7 +11676,7 @@ async function esportaVerificaExcel(){
   rh.eachCell(function(c,col){
     var vc=VER_COL[col-3];
     c.font={bold:true,size:10};
-    c.fill={type:'pattern',pattern:'solid',fgColor:{argb:vc?(vc[3]==='g'?'FFF3E5D8':'FFE2F0D9'):'FFD9D9D9'}};
+    c.fill={type:'pattern',pattern:'solid',fgColor:{argb:vc?(vc[3]==='g'?'FFF3E5D8':vc[3]==='o'?'FFE4DFEC':'FFE2F0D9'):'FFD9D9D9'}};
     c.alignment={vertical:'middle',horizontal:col<=2||col===NC?'left':'center',wrapText:true};c.border=bordi;
   });
   S.lista.forEach(function(a,i){
@@ -11487,6 +11691,7 @@ async function esportaVerificaExcel(){
     row.getCell(1).font={size:10,bold:true};
     if(a.md)row.getCell(colDi('md')).font={size:10,bold:true,color:{argb:'FFC00000'}};
     if(a.dp)row.getCell(colDi('dp')).font={size:10,bold:true,color:{argb:'FF7B4A00'}};
+    if(a.od>0){var co=row.getCell(colDi('od'));co.font={size:10,bold:true,color:{argb:'FFC00000'}};co.fill={type:'pattern',pattern:'solid',fgColor:{argb:'FFFCE4E4'}};}
     if(a.mc){var cm=row.getCell(colDi('mc'));cm.font={size:10,bold:true,color:{argb:'FFC55A11'}};cm.fill={type:'pattern',pattern:'solid',fgColor:{argb:'FFFCE4D6'}};}
     ['rg','ri'].forEach(function(k){
       var cr=row.getCell(colDi(k));
@@ -11498,6 +11703,7 @@ async function esportaVerificaExcel(){
   });
   ws.pageSetup.printTitlesRow=rGrp+':'+rHead;
   ws.views=[{state:'frozen',xSplit:2,ySplit:rHead}];
+  if(D.ord)foglioOrdiniExcel(wb,D,argb,bordi);
   var buf=await wb.xlsx.writeBuffer();
   var blob=new Blob([buf],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
   var url=URL.createObjectURL(blob);
