@@ -1477,6 +1477,47 @@ details.ext-lis-gr > summary { font-weight: bold; color: #1F4E79; cursor: pointe
   </div>
 </div>
 
+<!-- COMPOSIZIONE LETTINI AZZURRA: aggiungi / modifica una riga -->
+<div class="modal" id="modal-comp-riga">
+  <div class="modal-box" style="max-width:520px;">
+    <h3 style="color:#C55A11;" id="comp-riga-titolo">Riga composizione</h3>
+    <label>Modello (come nell'ordine)</label>
+    <input type="text" id="comp-riga-modello" list="comp-modelli-list" placeholder="es. GLAM" autocomplete="off">
+    <datalist id="comp-modelli-list"></datalist>
+    <label>Colore dell'ordine</label>
+    <input type="text" id="comp-riga-colore" placeholder="es. bianco, naturale-b.co" oninput="aggiornaColoreCompRiga()" autocomplete="off">
+    <div id="comp-riga-colore-norm" style="font-size:12px;color:#666;margin:-4px 0 8px;"></div>
+    <label>Codice A0</label>
+    <div class="cerca-box">
+      <input class="cerca-input" id="comp-riga-codice" placeholder="Codice o descrizione..." oninput="cercaCodiceComp()" autocomplete="off">
+      <div class="cerca-risultati" id="comp-riga-ris"></div>
+    </div>
+    <div id="comp-riga-desc" style="font-size:12px;color:#666;margin:4px 0 8px;"></div>
+    <label>Pezzi per un pezzo d'ordine</label>
+    <input type="number" id="comp-riga-pezzi" min="1" step="1" value="1">
+    <label>Nota</label>
+    <input type="text" id="comp-riga-nota" placeholder="es. sponda variabile, controllare a mano" autocomplete="off">
+    <div id="msg-modal-comp-riga" style="margin-top:8px;"></div>
+    <div style="display:flex;gap:8px;margin-top:10px;">
+      <button class="btn btn-green" id="comp-riga-btn-salva" onclick="salvaRigaComposizione()">SALVA</button>
+      <button class="btn btn-gray" onclick="document.getElementById('modal-comp-riga').style.display='none'">ANNULLA</button>
+    </div>
+  </div>
+</div>
+
+<!-- COMPOSIZIONE LETTINI AZZURRA: proposta per i modelli degli ordini senza composizione -->
+<div class="modal" id="modal-comp-proponi">
+  <div class="modal-box" style="max-width:820px;">
+    <h3 style="color:#C55A11;">Proponi composizioni mancanti</h3>
+    <div id="comp-prop-lista" style="font-size:13px;max-height:62vh;overflow:auto;"></div>
+    <div id="msg-modal-comp-prop" style="margin-top:8px;"></div>
+    <div style="display:flex;gap:8px;margin-top:10px;">
+      <button class="btn btn-green" id="comp-prop-btn-salva" onclick="salvaPropostaComposizione()" style="display:none;">SALVA SELEZIONATE</button>
+      <button class="btn btn-gray" id="comp-prop-btn-chiudi" onclick="document.getElementById('modal-comp-proponi').style.display='none'">CHIUDI</button>
+    </div>
+  </div>
+</div>
+
 <!-- MODELLO SALDO FASI (vuoto o precompilato dai dati dell'app) -->
 <div class="modal" id="modal-modello-saldo">
   <div class="modal-box" style="max-width:520px;">
@@ -1748,6 +1789,20 @@ details.ext-lis-gr > summary { font-weight: bold; color: #1F4E79; cursor: pointe
     <button class="btn btn-blue" onclick="salvaCfgDataChiusura()">SALVA DATA</button>
   </div>
   <div class="card" style="border:2px solid #1F6B75;"><h2 style="color:#1F6B75;">Chiudi mese</h2><p style="font-size:13px;color:#666;margin-bottom:12px;">Archivia e toglie le righe di WA, Imballo e Verniciato fino al giorno che scegli; quelle successive restano. I DDT restano per il Confronto.</p><button class="btn btn-teal" onclick="chiudiMese()">CHIUDI MESE</button><div id="cfg-chiuso-box" style="display:none;margin-top:10px;padding:10px;border:1px dashed #C55A11;border-radius:8px;"><label style="margin:0 0 4px;">AZZURRA · mese chiuso fino al giorno (compreso)</label><div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;"><input type="date" id="cfg-chiuso-fino" style="width:auto;margin:0;"><button class="btn btn-orange btn-sm" style="width:auto;" onclick="salvaChiusoFinoCfg()">SALVA</button><button class="btn btn-gray btn-sm" style="width:auto;" onclick="salvaChiusoFinoCfg(true)">TOGLI BLOCCO</button></div><p style="font-size:12px;color:#666;margin:6px 0 0;">Righe di WA, Imballo e Verniciato con data fino a questo giorno: bloccate per tutti, l'admin le può cambiare con conferma.</p></div><button class="btn btn-orange" id="btn-correggi-riporti" style="display:none;margin-top:8px;" onclick="apriCorreggiRiporti()" title="Solo admin: limita i riporti Verniciato già creati al carico aperto del giorno di chiusura">CORREGGI RIPORTI A CARICO APERTO</button></div>
+  <div class="card" id="cfg-comp-box" style="display:none;border:2px solid #C55A11;">
+    <h2 style="color:#C55A11;">Composizione lettini AZZURRA</h2>
+    <p style="font-size:13px;color:#666;margin-bottom:8px;">Per ogni modello e colore degli ordini: quali codici A0 e quanti pezzi. Serve al confronto Ordini − DDT Uscita in Verifica. Colori dell'ordine tradotti: b.co = bianco, tortora = choco, verde = salvia, natur. = naturale; INFINITO a due colori = testate-sponde (es. naturale-bianco).</p>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:8px;">
+      <input class="cerca-input" id="comp-filtro" placeholder="Filtra per modello, colore o codice..." oninput="renderComposizione()" autocomplete="off" style="flex:1;min-width:180px;margin:0;">
+      <button class="btn btn-blue btn-sm" style="width:auto;margin:0;" onclick="apriRigaComposizione()">+ Aggiungi riga</button>
+      <button class="btn btn-orange btn-sm" style="width:auto;margin:0;" onclick="apriProponiComposizione()">Proponi mancanti</button>
+      <button class="btn btn-gray btn-sm" style="width:auto;margin:0;" onclick="caricaComposizione()" title="Aggiorna">↻</button>
+    </div>
+    <div id="msg-comp"></div>
+    <div id="comp-info" style="font-size:12px;color:#666;margin-bottom:6px;"></div>
+    <div class="rc-table-scroll"><table class="rc-table" id="comp-table"><thead><tr><th>Modello</th><th>Colore</th><th>Codice A0</th><th>Pezzi</th><th>Nota</th><th></th></tr></thead><tbody id="comp-tbody"></tbody></table></div>
+    <div id="comp-da-abbinare" style="margin-top:10px;font-size:13px;"></div>
+  </div>
   <div class="card">
     <h2>Stato connessione</h2>
     <div id="stato-conn">Non configurato</div><br>
@@ -2009,7 +2064,7 @@ function salvaConfig(){
 // BACKUP: tutte le tabelle dell'app in un Excel, un foglio per tabella. Solo GET, tutti i clienti
 // (fetch diretto: apiGet filtrerebbe alcune tabelle sul cliente attivo)
 var TABELLE_BACKUP=['articoli','ddt_entrata','ddt_uscita','sostituzioni','abbinamenti_ber','abbinamenti_azzurra','sostituzioni_ber','sostituzioni_azzurra',
-  'scarti_ber','resi_azzurra','archivio','listino','lavori_extra','impostazioni_azzurra','imballo','verniciato','whatsapp_righe','whatsapp_uscita','foto_promemoria','saldo_iniziale_azzurra','listino_prezzi','fattura_scelte','regole_colore_ber','imballo_da_confermare','ordini_azzurra'];
+  'scarti_ber','resi_azzurra','archivio','listino','lavori_extra','impostazioni_azzurra','imballo','verniciato','whatsapp_righe','whatsapp_uscita','foto_promemoria','saldo_iniziale_azzurra','listino_prezzi','fattura_scelte','regole_colore_ber','imballo_da_confermare','ordini_azzurra','composizione_azzurra'];
 // Ordine stabile per i blocchi da 1000 (le tabelle senza id hanno un'altra chiave)
 var ORDINE_BACKUP={listino:'codice.asc,cliente.asc',impostazioni_azzurra:'chiave.asc'};
 async function leggiTabellaBackup(t){
@@ -2476,7 +2531,7 @@ function showPage(name,el){
   if(name==='abbinamenti-azzurra')caricaAbbinamentiAzzurra();
   if(name==='sostituzioni-azzurra')caricaSostituzioniAzzurra();
   if(name==='abbinamenti-ber')caricaAbbinamentiBer();
-  if(name==='cfg'){var c=getConfig();document.getElementById('cfg-url').value=c.url;document.getElementById('cfg-key').value=c.key;}
+  if(name==='cfg'){var c=getConfig();document.getElementById('cfg-url').value=c.url;document.getElementById('cfg-key').value=c.key;caricaComposizione();}
 }
 
 // ── HELPERS ──────────────────────────────────────────────────────────
@@ -10785,6 +10840,287 @@ async function salvaOrdiniAzzurra(){
   }finally{_ordAz.salvo=false;btnOk.disabled=false;btnAn.disabled=false;}
 }
 
+// ── COMPOSIZIONE LETTINI AZZURRA (Config, solo admin) ───────────────────
+// composizione_azzurra: modello + colore_ordine -> codice_a0 x pezzi (+ nota). Una riga per
+// codice. Modello confrontato senza maiuscole/spazi doppi; colore salvato gia' tradotto
+// (compColore): b.co = bianco, tortora = choco, verde = salvia, natur./nat = naturale;
+// due colori "testate-sponde" (naturale-b.co -> naturale-bianco; bianco-b.co -> bianco).
+// "Proponi mancanti": per le coppie modello + colore di ordini_azzurra senza composizione
+// applica le regole di regoleComposizione (documento CONTROLLO MENSILE AZZURRA); codici non
+// presenti in articoli proposti in rosso e non spuntati. Niente si salva senza conferma.
+// Le funzioni fino a "var _comp" non toccano pagina e database.
+var COMP_ALIAS={'b.co':'bianco','bco':'bianco','b.c.':'bianco','tortora':'choco','verde':'salvia','natur.':'naturale','natur':'naturale','nat':'naturale','nat.':'naturale'};
+function compModello(s){return ordTesto(s).toUpperCase();}
+function compColore(s){
+  var p=String(s==null?'':s).toLowerCase().split(/[-\/]/).map(function(x){x=x.replace(/\s+/g,' ').trim();return COMP_ALIAS[x]||x;}).filter(Boolean);
+  return p.filter(function(x,i){return p.indexOf(x)===i;}).join('-');
+}
+function compChiave(modello,colore){return compModello(modello)+'|'+compColore(colore);}
+// Regole: [[codice, pezzi, nota], ...] oppure null (nessuna regola: resta "Da abbinare").
+// Colore "testate-sponde": il primo per le testate, il secondo per le sponde (INFINITO).
+function regoleComposizione(modello,colore){
+  var mod=compModello(modello),c=compColore(colore).split('-'),ct=c[0]||'',cs=c[1]||ct;
+  var SUF={bianco:'BI',naturale:'NT',avana:'AV',grigio:'GR',lava:'LA',salvia:'SV',choco:'CH',avorio:'AV'};
+  function S(x){return SUF[x]||'??';}
+  function spS(x){return x==='salvia'?'bianco':x;} // lettini salvia: sponde normali e piccole bianche
+  function N(x){return 'A0SPNORM'+S(x);}
+  function PG(x){return 'A0SPPGLAM'+S(x);}
+  switch(mod){
+    case 'GLAM':return [['A0TSGLAM'+S(ct),2],[N(spS(ct)),2],[PG(spS(ct)),2]];
+    case 'GLAM LUX':return [['A0TSGLAM'+S(ct),1],['A0PESGL'+(ct==='lava'?'LV':S(ct)),1],[N(spS(ct)),2],[PG(spS(ct)),2]];
+    case 'GLAM MOON':return [['A0PEGLMO'+S(ct),1],['A0TSGLAM'+S(ct),1],[N(spS(ct)),2],[PG(spS(ct)),2]];
+    case 'INFINITO':{var ti=ct==='salvia'?'SL':S(ct);return [['A0TSSINF'+ti,2],['A0TSIINF'+ti,2],['A0SPINF'+S(cs),2],['A0SPPINF'+S(cs),2]];}
+    case 'CONTACT':return [['A0TSCONT'+S(ct),2],['A0SPFICONT'+S(ct),1],['A0SPMOCONT'+S(ct),1]];
+    case 'B.CONTACT':return [['A0TSBCONT'+S(ct),1],['A0PEBCONT'+S(ct),1],['A0SPFICONT'+S(ct),1],['A0SPMOCONT'+S(ct),1]];
+    case 'B.SIDE':return [['A0TSBSIDE'+S(ct),2],['A0SPFBSIDE'+S(ct),1],['A0SPMOCONT'+S(ct),1]];
+    case 'TRIONFO':return [['A0TSTR'+S(ct),2,'sponda variabile, controllare a mano'],[ct==='avorio'?'A0SPMTRAV':'A0SPMOTRI'+S(ct),1,'sponda variabile, controllare a mano']];
+    case 'T 33':return [['A0TST33'+S(ct),1,'pediera variabile, controllare a mano'],[N(spS(ct)),2,'pediera variabile, controllare a mano']];
+    case 'KIBY':case 'WEB':case 'HOMI':case 'STAR':
+      return [['A0TS'+mod+S(ct),2],[N(spS(ct)),2]];
+    case 'STOCCOLMA':return ct==='lava'?[['A0TSSTOLV',2],['A0SPSTOCLV',2]]:[['A0TSSTOC'+S(ct),2],['A0SPSTOC'+S(ct),2]];
+    case 'MARS':return [['A0TSMARS'+S(ct),1],['A0PEMARS'+S(ct),1],[N(spS(ct)),2]];
+    case 'STARLETTE':return [['A0TSSTARL'+S(ct),1],['A0PESTARL'+S(ct),1],[N(spS(ct)),2]];
+    case 'FUNKY':return [['A0TSFUNK'+S(ct),1],['A0PEFUNK'+S(ct),1],[N(spS(ct)),2]];
+    case 'LOVE ME':return [['A0TSLOVE'+S(ct),1],['A0PELOVS'+S(ct),1],[N(spS(ct)),2]];
+    case "LOVE ME OBLO'":return [['A0TSLOVEO'+S(ct),1],['A0PELOVEOB'+S(ct),1],[N(spS(ct)),2]];
+    case "BONNE NUIT OBLO'":return [['A0TSBONO'+S(ct),1],['A0PEBONO'+S(ct),1],[N(spS(ct)),2]];
+    case 'OMNIA':return [['A0FIOMN'+S(ct),2],['A0SPMOOM'+S(ct),2],['A0SPPOM'+S(ct),1],['A0SPCEOM'+S(ct),1],['A0SPFIOM'+S(ct),1]];
+    // Componenti a pezzo singolo
+    case 'SPONDA':return [[N(ct),1]];
+    case 'SPONDA PICCOLA GLAM':return [[PG(ct),1]];
+    case 'PANNELLI LUX':return [['A0PASGLU'+S(ct),1]];
+    case 'PANNELLI GLAM LUX':return [['A0PAGL'+S(ct),1]];
+    case 'PANNELLI LOVE ME':return [['A0PALOMD'+S(ct),1]];
+    case 'PIEDE BAGNETTO MIA':return [[ct==='noce'?'A0PIMIANO':'A0PIMIA'+S(ct),1]];
+    case "FRONTALI CASSETTO COMO' NOA":return [['A0FRCAMDFCO'+S(ct),1]];
+    case 'FRONTALE CASS. BAGN. CHIC':return ct==='avorio'?[['A0FRCADBAV',1]]:null;
+    case 'SPALLIERA PIANO FASCIATOIO':return [['A0SPAPIFAS'+S(ct),1]];
+  }
+  if(/^COP(E)?RCHIO CO[NM]O'? NOA$/.test(mod))return [['A0COPCOM'+S(ct),1]];
+  return null; // ORSO FUNKY LETTO, ANTA ARMADIO NOA, FRONTALI CASSETTO BAGN. MDF, WAVE, OLLALA', INFINITY...
+}
+// Coppie modello + colore degli ordini senza composizione. ordini: righe ordini_azzurra;
+// comp: righe composizione_azzurra; artSet: {CODICE:descrizione}.
+// -> [{modello, colore (tradotto), colori (come negli ordini), n, regole:[{codice,pezzi,nota,desc,inArticoli}] | null}]
+function proponiComposizioni(ordini,comp,artSet){
+  var fatte={};comp.forEach(function(r){fatte[compChiave(r.modello,r.colore_ordine)]=true;});
+  var m={};
+  ordini.forEach(function(r){
+    var k=compChiave(r.modello,r.colore);if(fatte[k])return;
+    var x=m[k]||(m[k]={modello:compModello(r.modello),colore:compColore(r.colore),colori:[],n:0});
+    if(x.colori.indexOf(r.colore||'')<0)x.colori.push(r.colore||'');
+    x.n++;
+  });
+  return Object.keys(m).sort().map(function(k){
+    var x=m[k],reg=regoleComposizione(x.modello,x.colore);
+    x.regole=reg?reg.map(function(g){var c=g[0].toUpperCase();return {codice:c,pezzi:g[1],nota:g[2]||'',desc:artSet[c]||'',inArticoli:!!artSet[c]};}):null;
+    return x;
+  });
+}
+
+var _comp={righe:[],ordini:null,prop:null,salvo:false,modId:null};
+
+function compVisibile(){return getCliente()==='AZZURRA'&&localStorage.getItem('ddt_admin')==='1';}
+function compArtSet(){var s={};(artCache||[]).forEach(function(a){var k=String(a.codice_articolo||'').trim().toUpperCase();if(k&&!s[k])s[k]=a.descrizione||k;});return s;}
+
+async function caricaComposizione(){
+  if(!compVisibile())return;
+  document.getElementById('comp-info').textContent='Caricamento...';
+  var res=await Promise.all([apiGetTutto('composizione_azzurra','order=modello.asc,colore_ordine.asc,id.asc'),apiGetTutto('ordini_azzurra','select=modello,colore&order=id.asc')]);
+  if(!res[0]){document.getElementById('comp-info').innerHTML='<span style="color:#C00000;font-weight:bold;">Non riesco a leggere composizione_azzurra: riprova con ↻.</span>';return;}
+  _comp.righe=res[0];_comp.ordini=res[1]||null;
+  renderComposizione();
+}
+
+function renderComposizione(){
+  var tb=document.getElementById('comp-tbody');if(!tb)return;
+  var q=(document.getElementById('comp-filtro').value||'').trim().toUpperCase();
+  var art=compArtSet();
+  var righe=_comp.righe.slice().sort(function(a,b){var ka=compChiave(a.modello,a.colore_ordine),kb=compChiave(b.modello,b.colore_ordine);return ka<kb?-1:ka>kb?1:a.id-b.id;});
+  if(q)righe=righe.filter(function(r){return (r.modello+' '+r.colore_ordine+' '+r.codice_a0+' '+(art[String(r.codice_a0).toUpperCase()]||'')).toUpperCase().indexOf(q)>=0;});
+  var h='',prec='',nGr={};
+  _comp.righe.forEach(function(r){nGr[compChiave(r.modello,r.colore_ordine)]=true;});
+  righe.forEach(function(r){
+    var k=compChiave(r.modello,r.colore_ordine),cod=String(r.codice_a0||'').toUpperCase(),d=art[cod];
+    var nuovo=k!==prec;prec=k;
+    h+='<tr'+(nuovo?' style="border-top:2px solid #C55A11;"':'')+'><td>'+(nuovo?'<strong>'+escAbb(r.modello)+'</strong>':'')+'</td><td>'+(nuovo?escAbb(r.colore_ordine):'')+'</td>'
+      +'<td>'+(d?escAbb(d)+'<span class="fcod">'+escAbb(cod)+'</span>':'<strong>'+escAbb(cod)+'</strong> <span style="color:#C00000;font-size:11px;">non in articoli</span>')+'</td>'
+      +'<td style="text-align:center;">'+fmtNumOrd(r.pezzi)+'</td><td style="font-size:12px;color:#C55A11;">'+escAbb(r.nota||'')+'</td>'
+      +'<td style="white-space:nowrap;"><button class="btn btn-sm btn-gray" style="width:auto;margin:0 4px 0 0;" onclick="apriRigaComposizione('+r.id+')" title="Modifica">✏️</button>'
+      +'<button class="btn btn-sm btn-red" style="width:auto;margin:0;" onclick="eliminaRigaComposizione('+r.id+')" title="Elimina">🗑</button></td></tr>';
+  });
+  tb.innerHTML=h||'<tr><td colspan="6" style="color:#888;">'+(_comp.righe.length?'Nessuna riga col filtro.':'Nessuna composizione salvata. Usa "Proponi mancanti".')+'</td></tr>';
+  document.getElementById('comp-info').textContent=Object.keys(nGr).length+' modelli/colori, '+_comp.righe.length+' righe.';
+  // Da abbinare: modelli degli ordini senza composizione
+  var da=document.getElementById('comp-da-abbinare');
+  if(!_comp.ordini){da.innerHTML='';return;}
+  var mancanti=proponiComposizioni(_comp.ordini,_comp.righe,{});
+  da.innerHTML=!mancanti.length?'<span style="color:#217346;">✅ Tutti i modelli degli ordini salvati hanno una composizione.</span>'
+    :'<strong style="color:#C55A11;">Da abbinare ('+mancanti.length+'):</strong> '+mancanti.map(function(x){
+      return '<a href="#" onclick="apriRigaComposizione(null,\''+escAbb(x.modello).replace(/'/g,"\\'")+'\',\''+escAbb(x.colore).replace(/'/g,"\\'")+'\');return false;" style="white-space:nowrap;">'+escAbb(x.modello)+' · '+escAbb(x.colore||'—')+'</a>';
+    }).join(', ');
+}
+
+function apriRigaComposizione(id,modello,colore){
+  var r=id?_comp.righe.find(function(x){return x.id===id;}):null;
+  _comp.modId=r?r.id:null;
+  document.getElementById('comp-riga-titolo').textContent=r?'Modifica riga composizione':'Nuova riga composizione';
+  document.getElementById('comp-riga-modello').value=r?r.modello:(modello||'');
+  document.getElementById('comp-riga-colore').value=r?r.colore_ordine:(colore||'');
+  document.getElementById('comp-riga-codice').value=r?r.codice_a0:'';
+  document.getElementById('comp-riga-pezzi').value=r?r.pezzi:1;
+  document.getElementById('comp-riga-nota').value=r?(r.nota||''):'';
+  document.getElementById('comp-riga-ris').style.display='none';
+  document.getElementById('msg-modal-comp-riga').innerHTML='';
+  document.getElementById('comp-riga-btn-salva').disabled=false;
+  var mods={};(_comp.ordini||[]).forEach(function(o){mods[compModello(o.modello)]=true;});_comp.righe.forEach(function(o){mods[compModello(o.modello)]=true;});
+  document.getElementById('comp-modelli-list').innerHTML=Object.keys(mods).sort().map(function(m){return '<option value="'+escAbb(m)+'">';}).join('');
+  aggiornaColoreCompRiga();descCodiceComp();
+  document.getElementById('modal-comp-riga').style.display='flex';
+}
+function aggiornaColoreCompRiga(){
+  var v=document.getElementById('comp-riga-colore').value,n=compColore(v);
+  document.getElementById('comp-riga-colore-norm').textContent=v&&n!==v.trim().toLowerCase()?'Salvato come: '+n:'';
+}
+function descCodiceComp(){
+  var c=document.getElementById('comp-riga-codice').value.trim().toUpperCase(),d=compArtSet()[c];
+  document.getElementById('comp-riga-desc').innerHTML=!c?'':d?escAbb(d):'<span style="color:#C00000;">Codice non presente in articoli</span>';
+}
+function cercaCodiceComp(){
+  var q=document.getElementById('comp-riga-codice').value.trim().toUpperCase(),box=document.getElementById('comp-riga-ris');
+  descCodiceComp();
+  if(q.length<2){box.style.display='none';return;}
+  var parole=q.split(/\s+/);
+  var trovati=(artCache||[]).filter(function(a){var t=(String(a.codice_articolo||'')+' '+String(a.descrizione||'')).toUpperCase();return parole.every(function(p){return t.indexOf(p)>=0;});}).slice(0,30);
+  box.innerHTML=trovati.map(function(a){return '<div class="cerca-item" onclick="sceltoCodiceComp(\''+escAbb(a.codice_articolo).replace(/'/g,"\\'")+'\')"><strong>'+escAbb(a.codice_articolo)+'</strong> '+escAbb(a.descrizione||'')+'</div>';}).join('')||'<div class="cerca-item" style="color:#888;">Nessun articolo</div>';
+  box.style.display='block';
+}
+function sceltoCodiceComp(c){document.getElementById('comp-riga-codice').value=c;document.getElementById('comp-riga-ris').style.display='none';descCodiceComp();}
+
+// fetch su composizione_azzurra con errore vero di Supabase
+async function compFetch(metodo,query,body){
+  var c=getConfig();if(!c.url)return 'Supabase non configurato';
+  try{
+    var h={'apikey':c.key,'Authorization':'Bearer '+c.key};
+    if(body){h['Content-Type']='application/json';h['Prefer']='return=minimal';}
+    var r=await fetch(c.url+'/rest/v1/composizione_azzurra'+(query?'?'+query:''),{method:metodo,headers:h,body:body?JSON.stringify(body):undefined});
+    if(!r.ok){var t=await r.text(),j=null;try{j=JSON.parse(t);}catch(e){}
+      if(j&&j.code==='23505')return 'DOPPIO';
+      return (j&&j.message)||t||('errore '+r.status);}
+    return '';
+  }catch(e){return 'errore di connessione ('+e.message+')';}
+}
+
+async function salvaRigaComposizione(){
+  var msg=document.getElementById('msg-modal-comp-riga');
+  function err(t){msg.innerHTML='<div class="msg msg-err">'+t+'</div>';}
+  if(!compVisibile()){err('Solo l\'amministratore può modificare la composizione.');return;}
+  var dati={modello:compModello(document.getElementById('comp-riga-modello').value),
+    colore_ordine:compColore(document.getElementById('comp-riga-colore').value),
+    codice_a0:document.getElementById('comp-riga-codice').value.trim().toUpperCase(),
+    pezzi:Number(String(document.getElementById('comp-riga-pezzi').value).replace(',','.')),
+    nota:document.getElementById('comp-riga-nota').value.trim()||null};
+  if(!dati.modello||!dati.colore_ordine||!dati.codice_a0){err('Modello, colore e codice A0 sono obbligatori.');return;}
+  if(!(dati.pezzi>0)){err('Pezzi deve essere maggiore di 0.');return;}
+  if(!compArtSet()[dati.codice_a0]&&!confirm('Il codice '+dati.codice_a0+' non è in articoli. Salvare lo stesso?'))return;
+  var btn=document.getElementById('comp-riga-btn-salva');btn.disabled=true;
+  var e=_comp.modId?await compFetch('PATCH','id=eq.'+_comp.modId,dati):await compFetch('POST','',dati);
+  btn.disabled=false;
+  if(e==='DOPPIO'){err('Questo codice c\'è già per '+escAbb(dati.modello)+' · '+escAbb(dati.colore_ordine)+': modifica quella riga.');return;}
+  if(e){err('Supabase: '+escAbb(e));return;}
+  document.getElementById('modal-comp-riga').style.display='none';
+  showMsg('msg-comp','Salvato.','ok');
+  await caricaComposizione();
+}
+
+async function eliminaRigaComposizione(id){
+  if(!compVisibile())return;
+  var r=_comp.righe.find(function(x){return x.id===id;});if(!r)return;
+  if(!confirm('Eliminare '+r.codice_a0+' × '+r.pezzi+' da '+r.modello+' · '+r.colore_ordine+'?'))return;
+  var e=await compFetch('DELETE','id=eq.'+id);
+  if(e){showMsg('msg-comp','Supabase: '+escAbb(e),'err');return;}
+  await caricaComposizione();
+}
+
+async function apiProponiDati(){
+  return Promise.all([apiGetTutto('ordini_azzurra','select=modello,colore&order=id.asc'),apiGetTutto('composizione_azzurra','order=id.asc')]);
+}
+async function apriProponiComposizione(){
+  if(!compVisibile())return;
+  var box=document.getElementById('comp-prop-lista'),bS=document.getElementById('comp-prop-btn-salva');
+  document.getElementById('msg-modal-comp-prop').innerHTML='';
+  box.innerHTML='Caricamento...';bS.style.display='none';bS.disabled=false;
+  document.getElementById('modal-comp-proponi').style.display='flex';
+  if(!artCache||!artCache.length)await caricaArticoli();
+  var res=await apiProponiDati();
+  if(!res[0]||!res[1]){box.innerHTML='<div class="warn-box">Errore di caricamento: riprova.</div>';return;}
+  _comp.righe=res[1];
+  var prop=proponiComposizioni(res[0],res[1],compArtSet());
+  _comp.prop=prop;
+  if(!res[0].length){box.innerHTML='<div class="warn-box">Nessun ordine salvato: carica prima gli ordini da Verifica.</div>';return;}
+  if(!prop.length){box.innerHTML='<div style="color:#217346;">✅ Tutti i modelli degli ordini hanno già una composizione.</div>';return;}
+  var conR=prop.filter(function(x){return x.regole;}),senza=prop.filter(function(x){return !x.regole;});
+  var h='<div style="margin-bottom:8px;">Modelli/colori degli ordini senza composizione: <strong>'+prop.length+'</strong> · con proposta: <strong>'+conR.length+'</strong> · senza regola: <strong>'+senza.length+'</strong>.<br>'
+    +'<span style="font-size:12px;color:#666;">Controlla codici e pezzi, togli la spunta a quello che non va. In rosso i codici che non sono in articoli (non spuntati). Si salvano solo le righe spuntate.</span></div>';
+  h+='<table class="rc-table"><thead><tr><th></th><th>Modello · colore</th><th>Codice A0</th><th>Pezzi</th><th>Nota</th></tr></thead><tbody>';
+  conR.forEach(function(x,gi){
+    var gIdx=prop.indexOf(x);
+    x.regole.forEach(function(g,i){
+      h+='<tr'+(i===0?' style="border-top:2px solid #C55A11;"':'')+'>'
+        +'<td><input type="checkbox" class="comp-prop-chk" data-g="'+gIdx+'" data-i="'+i+'"'+(g.inArticoli?' checked':'')+' style="width:auto;margin:0;"></td>'
+        +'<td>'+(i===0?'<strong>'+escAbb(x.modello)+'</strong> · '+escAbb(x.colore)+(x.colori.some(function(c){return c!==x.colore;})?'<div style="font-size:11px;color:#888;">nell\'ordine: '+x.colori.map(escAbb).join(', ')+'</div>':''):'')+'</td>'
+        +'<td><input type="text" id="comp-prop-cod-'+gIdx+'-'+i+'" value="'+escAbb(g.codice)+'" oninput="descPropComp('+gIdx+','+i+')" style="width:140px;margin:0;">'
+        +'<div id="comp-prop-desc-'+gIdx+'-'+i+'" style="font-size:11px;'+(g.inArticoli?'color:#666;':'color:#C00000;font-weight:bold;')+'">'+(g.inArticoli?escAbb(g.desc):'non in articoli')+'</div></td>'
+        +'<td><input type="number" id="comp-prop-pz-'+gIdx+'-'+i+'" value="'+g.pezzi+'" min="1" step="1" style="width:60px;margin:0;"></td>'
+        +'<td style="font-size:12px;color:#C55A11;">'+escAbb(g.nota)+'</td></tr>';
+    });
+  });
+  h+='</tbody></table>';
+  if(senza.length)h+='<div style="margin-top:10px;"><strong style="color:#C55A11;">Senza regola, restano in "Da abbinare" ('+senza.length+'):</strong> '+senza.map(function(x){return escAbb(x.modello)+' · '+escAbb(x.colore||'—');}).join(', ')+'<div style="font-size:12px;color:#666;">Aggiungili a mano con "+ Aggiungi riga" quando hai i codici.</div></div>';
+  box.innerHTML=h;
+  bS.style.display=conR.length?'':'none';
+}
+function descPropComp(g,i){
+  var c=document.getElementById('comp-prop-cod-'+g+'-'+i).value.trim().toUpperCase(),d=compArtSet()[c],el=document.getElementById('comp-prop-desc-'+g+'-'+i);
+  el.textContent=d||'non in articoli';el.style.color=d?'#666':'#C00000';el.style.fontWeight=d?'normal':'bold';
+}
+
+async function salvaPropostaComposizione(){
+  if(_comp.salvo||!_comp.prop)return;
+  var msg=document.getElementById('msg-modal-comp-prop');
+  function err(t){msg.innerHTML='<div class="msg msg-err">'+t+'</div>';}
+  if(!compVisibile()){err('Solo l\'amministratore può salvare la composizione.');return;}
+  var art=compArtSet(),righe=[],viste={},problemi=[];
+  document.querySelectorAll('.comp-prop-chk').forEach(function(ch){
+    if(!ch.checked)return;
+    var g=+ch.getAttribute('data-g'),i=+ch.getAttribute('data-i'),x=_comp.prop[g],r=x.regole[i];
+    var cod=document.getElementById('comp-prop-cod-'+g+'-'+i).value.trim().toUpperCase();
+    var pz=Number(String(document.getElementById('comp-prop-pz-'+g+'-'+i).value).replace(',','.'));
+    if(!cod||!(pz>0)){problemi.push(x.modello+' · '+x.colore+': codice vuoto o pezzi non validi');return;}
+    var k=x.modello+'|'+x.colore+'|'+cod;
+    if(viste[k]){viste[k].pezzi+=pz;return;} // stesso codice due volte nello stesso modello: pezzi sommati
+    if(!art[cod])problemi.push(cod+' ('+x.modello+' · '+x.colore+') non è in articoli');
+    righe.push(viste[k]={modello:x.modello,colore_ordine:x.colore,codice_a0:cod,pezzi:pz,nota:r.nota||null});
+  });
+  if(!righe.length){err('Nessuna riga spuntata.');return;}
+  var testoProb=problemi.length?'\n\nAttenzione:\n- '+problemi.join('\n- '):'';
+  if(problemi.some(function(p){return /vuoto/.test(p);})){err(escAbb(problemi.join('; ')));return;}
+  var nMod={};righe.forEach(function(r){nMod[r.modello+'|'+r.colore_ordine]=true;});
+  if(!confirm('Salvare '+righe.length+' righe per '+Object.keys(nMod).length+' modelli/colori?'+testoProb))return;
+  _comp.salvo=true;
+  var bS=document.getElementById('comp-prop-btn-salva'),bC=document.getElementById('comp-prop-btn-chiudi');
+  bS.disabled=true;bC.disabled=true;
+  try{
+    msg.innerHTML='<div class="msg msg-ok">Salvataggio...</div>';
+    var e=await compFetch('POST','',righe);
+    if(e==='DOPPIO'){err('Alcune righe sono già state salvate (forse da un altro dispositivo): niente salvato. Chiudi e rifai "Proponi mancanti".');return;}
+    if(e){err('Supabase: '+escAbb(e)+'<br>Niente salvato.');return;}
+    document.getElementById('modal-comp-proponi').style.display='none';
+    showMsg('msg-comp','Salvate '+righe.length+' righe di composizione.','ok');
+    await caricaComposizione();
+  }finally{_comp.salvo=false;bS.disabled=false;bC.disabled=false;}
+}
+
 // ── VERIFICA (solo AZZURRA, solo admin) ──────────────────────────────────
 // Solo lettura, niente scritture nel database. Una riga per codice A0 (codici IA convertiti
 // con abbinamenti_azzurra; IA senza A0 resta IA), periodo "dal giorno" / "al giorno":
@@ -15826,6 +16162,12 @@ function applicaVisibilitaTab(){
   document.querySelectorAll('.solo-non-azzurra').forEach(function(b){b.style.display=getCliente()==='AZZURRA'?'none':'';});
   var bch=document.getElementById('cfg-chiuso-box');
   if(bch)bch.style.display=isAdmin&&getCliente()==='AZZURRA'?'':'none';
+  var bcomp=document.getElementById('cfg-comp-box');
+  if(bcomp){
+    var vedi=isAdmin&&getCliente()==='AZZURRA';
+    if(vedi&&bcomp.style.display==='none'){var pc=document.getElementById('page-cfg');if(pc&&pc.classList.contains('active'))caricaComposizione();}
+    bcomp.style.display=vedi?'':'none';
+  }
   aggiornaBadgeChiuso();
   var active=document.querySelector('.page.active');
   if(active){
