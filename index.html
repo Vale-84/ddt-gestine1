@@ -1443,6 +1443,7 @@ details.ext-lis-gr > summary { font-weight: bold; color: #1F4E79; cursor: pointe
         <label style="margin:0;font-size:13px;">Al giorno<br><input type="date" id="ver-al" onchange="caricaVerifica()" style="width:auto;margin:0;"></label>
         <button class="btn btn-blue btn-sm" style="width:auto;margin:0;" onclick="caricaVerifica()" title="Aggiorna">↻</button>
         <button class="btn btn-green btn-sm" id="ver-btn-xlsx" style="width:auto;margin:0;white-space:nowrap;display:none;" onclick="esportaVerificaExcel()">Esporta Excel</button>
+        <button class="btn btn-sm btn-gray" id="ver-btn-stampa" style="width:auto;margin:0;white-space:nowrap;display:none;" onclick="stampaVerifica()">🖨 STAMPA</button>
         <button class="btn btn-orange btn-sm" style="width:auto;margin:0;white-space:nowrap;" onclick="document.getElementById('ord-az-inp').value='';document.getElementById('ord-az-inp').click()" title="Carica il file ordini AZZURRA (.ods, .xlsx, .xls)">Carica ordini</button>
         <input type="file" id="ord-az-inp" accept=".ods,.xlsx,.xls" style="display:none;" onchange="leggiFileOrdiniAzzurra(this)">
         <button class="btn btn-sm" style="width:auto;margin:0;white-space:nowrap;background:#5B2C8D;color:#fff;" onclick="apriVediOrdini()" title="Righe d'ordine con data ritiro nel periodo">Vedi ordini</button>
@@ -1492,6 +1493,7 @@ details.ext-lis-gr > summary { font-weight: bold; color: #1F4E79; cursor: pointe
     <div id="msg-modal-vo"></div>
     <div class="rc-table-scroll" style="max-height:58vh;overflow:auto;"><table class="rc-table" style="font-size:12px;"><thead><tr><th>Foglio</th><th>Modello</th><th>Colore</th><th>Ord.</th><th>Data ritiro</th><th>Ritiro</th><th>Conta</th><th>Nota</th><th>Codici collegati</th><th>Stato</th></tr></thead><tbody id="vo-tbody"></tbody></table></div>
     <div style="display:flex;gap:8px;margin-top:10px;">
+      <button class="btn btn-blue" onclick="stampaVediOrdini()">🖨 STAMPA</button>
       <button class="btn btn-gray" onclick="chiudiVediOrdini()">CHIUDI</button>
     </div>
   </div>
@@ -10539,8 +10541,9 @@ function stampaFasi(){
 
 // Pagina di stampa comune di Fasi magazzino: A4 (orizzontale solo se richiesto), barra
 // Stampa/Chiudi che non esce sul foglio, righe non spezzate, intestazione tabella ripetuta.
-function apriStampaFasi(orizzontale,css,corpo){
-  var html='<!DOCTYPE html><html lang="it"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>Fasi magazzino</title><style>'
+// titolo: facoltativo (Verifica, Vedi ordini); senza resta "Fasi magazzino"
+function apriStampaFasi(orizzontale,css,corpo,titolo){
+  var html='<!DOCTYPE html><html lang="it"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>'+escAbb(titolo||'Fasi magazzino')+'</title><style>'
     +'@page{size:A4 '+(orizzontale?'landscape':'portrait')+';margin:10mm;}'
     +'*{box-sizing:border-box;margin:0;padding:0;}'
     +'body{font-family:Arial,sans-serif;color:#000;font-size:11px;padding:12px;-webkit-print-color-adjust:exact;print-color-adjust:exact;}'
@@ -11252,6 +11255,7 @@ function renderVediOrdini(){
     if(_vo.filtro!=='tutte'&&t.s!==_vo.filtro)return false;
     return !q||(t.x.o.modello+' '+t.x.o.colore).toUpperCase().indexOf(q)>=0;
   });
+  _vo.vis=vis;_vo.q=q;_vo.nomiFiltri=F;
   document.getElementById('vo-info').innerHTML='Periodo (data ritiro) dal <strong>'+fmtDataGMA(d.dal)+'</strong> al <strong>'+fmtDataGMA(d.al)+'</strong>. '
     +'Stato sul totale del codice nel periodo: "manca in DDT" se almeno un codice collegato ha Ordini − DDT Uscita positivo. Tocca SI/NO per cambiarlo (resta "a mano").';
   document.getElementById('vo-tbody').innerHTML=vis.length?vis.map(function(t){
@@ -11482,7 +11486,8 @@ function renderVerifica(){
   var xb=document.getElementById('ver-btn-xlsx'),avv=document.getElementById('ver-avvisi');
   var d=_ver.dati;
   _ver.mostrata=null;
-  if(!d){th.innerHTML='';tb.innerHTML='';nota.textContent='';tot.textContent='';tiles.innerHTML='';avv.innerHTML='';bF.style.display='none';xb.style.display='none';return;}
+  var sb=document.getElementById('ver-btn-stampa');
+  if(!d){th.innerHTML='';tb.innerHTML='';nota.textContent='';tot.textContent='';tiles.innerHTML='';avv.innerHTML='';bF.style.display='none';xb.style.display='none';sb.style.display='none';return;}
   var q=(document.getElementById('ver-cerca').value||'').trim().toUpperCase();
   var vis=d.lista.filter(function(a){return !q||(a.cod+' '+a.desc).toUpperCase().indexOf(q)>=0;});
   var sis=vis.filter(function(a){return a.sistemare;});
@@ -11501,7 +11506,7 @@ function renderVerifica(){
   document.getElementById('ver-f-tutti').className='btn btn-sm '+(fil==='tutti'?'btn-blue':'btn-gray');
   document.getElementById('ver-f-sistemare').textContent='Da sistemare ('+sis.length+')';
   document.getElementById('ver-f-tutti').textContent='Tutti ('+vis.length+')';
-  xb.style.display='';
+  xb.style.display='';sb.style.display='';
   nota.innerHTML=(fil==='sistemare'?'<strong>Mostrati solo gli articoli da sistemare</strong> (righe rosse, gialle, con carico mancante o con una rimanenza negativa). ':'')
     +'<span style="background:#FCE4E4;padding:0 4px;">Rossa</span> = Manca in DDT: il maggiore tra Imballo e WA Uscita è più del DDT Uscita (da fatturare). '
     +'<span style="background:#FFF2CC;padding:0 4px;">Gialla</span> = DDT in più: controllare se è partito. '
@@ -11579,6 +11584,106 @@ function dettaglioVerificaHtml(a,nc,D){
   }).join('');
   return '<tr class="fasi-dett"><td colspan="'+nc+'" style="position:static;white-space:normal;min-width:0;background:#F7FAFD;padding:0;border-bottom:2px solid #1F4E79;">'
     +'<div style="position:sticky;left:0;box-sizing:border-box;width:100%;max-width:min(520px,calc(100vw - 40px));padding:10px 12px;">'+h+'</div></td></tr>';
+}
+
+// STAMPA Verifica: le righe a schermo (_ver.mostrata: filtro, ricerca, ordine), tutte le colonne
+// con i blocchi GREZZO / USCITA / ORDINI e gli stessi colori; totali dei riquadri in alto,
+// legenda e avvisi a schermo sotto. Dettaglio articolo aperto non stampato. A4 orizzontale.
+var VER_COL_BLOCCO={g:['#8B5A2B','#F3E5D8'],u:['#2E7D32','#E2F0D9'],o:['#5B2C8D','#E4DFEC']};
+function oraStampa(){return new Date().toLocaleString('it-IT',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'});}
+function stampaVerifica(){
+  var D=_ver.dati,S=_ver.mostrata;if(!D||!S){alert('Nessun dato da stampare.');return;}
+  var E=escAbb,vis=S.filtro==='tutti'?'Tutti':'Da sistemare';
+  var testa='<h1>'+E(getCliente())+' — Verifica</h1>'
+    +'<div class="testa"><span>Periodo dal <b>'+fmtDataGMA(D.dal)+'</b> al <b>'+fmtDataGMA(D.al)+'</b></span><span>Stampato il <b>'+oraStampa()+'</b></span>'
+    +'<span>Vista: <b>'+vis+'</b></span>'+(S.q?'<span>Ricerca: <b>'+E(S.q)+'</b></span>':'')+'</div>'
+    +'<div class="info">'+E(D.infoNova)+(D.avvisoNova?'<br><b style="color:#C55A11;">'+E(D.avvisoNova)+'</b>':'')+'</div>';
+  var sm=S.somme;
+  function tt(lab,v,rosso){return '<td><span>'+lab+'</span><b'+(rosso&&v?' class="neg"':'')+'>'+v+'</b></td>';}
+  testa+='<table class="tt"><tr>'+tt('Pezzi da aggiungere in DDT',sm.md,true)+tt('Pezzi DDT in più',sm.dp,true)
+    +tt('Articoli con carico mancante',sm.nC+' <small>(pezzi '+sm.mc+')</small>',false)
+    +tt('Pezzi ordinati non in DDT',D.ord?sm.od:'—',true)+'</tr></table>';
+  var th='<thead><tr><th rowspan="2" class="art">Articolo</th>'+VER_BLOCCHI.map(function(b){
+      var n=VER_COL.filter(function(c){return c[3]===b[0];}).length;
+      return '<th colspan="'+n+'" class="sep" style="background:'+VER_COL_BLOCCO[b[0]][0]+';color:#fff;text-align:center;">'+b[1]+'</th>';
+    }).join('')+'</tr><tr>'+VER_COL.map(function(c,i){
+      return '<th class="n'+(verPrimaDelBlocco(i)?' sep':'')+'" style="background:'+VER_COL_BLOCCO[c[3]][1]+';">'+E(c[1])+'</th>';
+    }).join('')+'</tr></thead>';
+  var righe=S.lista.map(function(a){
+    var art=(a.desc?E(a.desc)+'<span class="fcod">'+E(a.cod)+'</span>':'<b>'+E(a.cod)+'</b>')+(a.iaSenza?'<span class="ia">IA senza A0</span>':'');
+    return '<tr class="'+(a.stato||'')+'"><td class="art">'+art+'</td>'+VER_COL.map(function(c,i){
+      var k=c[0],v=a[k],cls='n'+(verPrimaDelBlocco(i)?' sep':'');
+      if(k==='rg'||k==='ri')cls+=v<0?' neg':' b';
+      if(v==null||v===0)cls+=' zero';
+      else if(k==='mc')cls+=' car';
+      else if(k==='md')cls+=' neg';
+      else if(k==='dp')cls+=' dp';
+      else if(k==='od'&&v>0)cls+=' odp';
+      return '<td class="'+cls+'">'+(v==null?'—':v)+'</td>';
+    }).join('')+'</tr>';
+  }).join('')||'<tr><td colspan="'+(1+VER_COL.length)+'" class="vuoto">'+(S.filtro==='sistemare'?'Niente da sistemare nel periodo.':'Nessun articolo con movimenti nel periodo.')+'</td></tr>';
+  var piede='<div class="piede">Articoli: '+S.lista.length+(S.filtro!=='tutti'?' (Da sistemare)':'')+'</div>'
+    +'<div class="nota">'+document.getElementById('ver-nota').innerHTML+'</div>'
+    +'<div class="nota">'+document.getElementById('ver-avvisi').innerHTML+'</div>';
+  var css='@page{size:A4 landscape;margin:8mm;}body{font-size:8px;}'
+    +'.info{font-size:10px;margin-bottom:6px;}'
+    +'.tt{width:100%;border-collapse:collapse;table-layout:fixed;margin-bottom:8px;}'
+    +'.tt td{border:1px solid #999;padding:3px 4px;background:#F2F6FB;}'
+    +'.tt span{display:block;font-size:9px;color:#444;}.tt b{display:block;font-size:14px;}.tt small{font-size:9px;font-weight:normal;}'
+    +'.dati{width:100%;border-collapse:collapse;}'
+    +'.dati th,.dati td{border:1px solid #999;padding:2px 3px;vertical-align:top;text-align:left;}'
+    +'.dati th{font-size:8px;line-height:1.15;}'
+    +'.dati th.n{text-align:center;vertical-align:bottom;}'
+    +'.dati td.n{text-align:right;white-space:nowrap;}'
+    +'.dati .art{width:52mm;}'
+    +'.dati .sep{border-left:2px solid #333;}'
+    +'.dati tr.rosso td{background:#FCE4E4;}.dati tr.giallo td{background:#FFF2CC;}'
+    +'.b{font-weight:bold;}.zero{color:#aaa;}'
+    +'.neg{color:#C00000;font-weight:bold;}.dp{color:#7B4A00;font-weight:bold;}'
+    +'.dati td.car{color:#C55A11;font-weight:bold;background:#FCE4D6;}'
+    +'.dati td.odp{color:#C00000;font-weight:bold;background:#FCE4E4;}'
+    +'.fcod{display:block;font-size:7px;color:#666;}'
+    +'.ia{display:inline-block;border:1px solid #C55A11;color:#C55A11;border-radius:3px;padding:0 2px;font-size:7px;font-weight:bold;margin-top:1px;}'
+    +'.vuoto{text-align:center;color:#777;padding:10px;}'
+    +'.piede{margin-top:6px;font-size:11px;font-weight:bold;}'
+    +'.nota{margin-top:5px;font-size:9px;line-height:1.4;}';
+  apriStampaFasi(true,css,testa+'<table class="dati">'+th+'<tbody>'+righe+'</tbody></table>'+piede,'Verifica '+getCliente());
+}
+
+// STAMPA Vedi ordini: righe del filtro attivo (e della ricerca), stesso ordine dello schermo
+function stampaVediOrdini(){
+  var d=_ver.dati,vis=_vo.vis;if(!d||!d.ord||!vis){alert('Nessun dato da stampare.');return;}
+  var E=escAbb,od=odMapVerifica(d);
+  var nf=((_vo.nomiFiltri||[]).filter(function(f){return f[0]===_vo.filtro;})[0]||['','Tutte'])[1];
+  var testa='<h1>'+E(getCliente())+' — Ordini del periodo</h1>'
+    +'<div class="testa"><span>Data ritiro dal <b>'+fmtDataGMA(d.dal)+'</b> al <b>'+fmtDataGMA(d.al)+'</b></span><span>Stampato il <b>'+oraStampa()+'</b></span>'
+    +'<span>Filtro: <b>'+E(nf)+'</b> ('+vis.length+' righe)</span>'+(_vo.q?'<span>Ricerca: <b>'+E(_vo.q)+'</b></span>':'')+'</div>';
+  var righe=vis.map(function(t){
+    var o=t.x.o,st=STATO_ORD[t.s],oltre=ordRitiroOltre(o);
+    var cod=t.x.links?t.x.links.map(function(l){return '<div>'+E(l.cod)+' ×'+fmtNumOrd(l.pezzi)+' = <b>'+fmtNumOrd(l.tot)+'</b>'+((od[l.cod]||0)>0&&o.conta?' <span class="neg">(−'+od[l.cod]+')</span>':'')+'</div>';}).join('')
+      :'<span style="color:#C55A11;">nessuna composizione</span>';
+    var notaC=t.x.links?t.x.links.map(function(l){return l.nota;}).filter(function(n,i,arr){return n&&arr.indexOf(n)===i;}).join('; '):'';
+    return '<tr class="'+(oltre?'oltre':'')+(o.conta?'':' no')+'"><td>'+fmtDataGMA(String(o.foglio_data).slice(0,10))+'</td><td><b>'+E(o.modello)+'</b></td><td>'+E(o.colore||'')+'</td>'
+      +'<td class="n">'+fmtNumOrd(o.qta_ordinata)+'</td><td>'+fmtDataGMA(String(o.data_ritiro).slice(0,10))+'</td>'
+      +'<td class="n'+(oltre?' ol':'')+'">'+fmtNumOrd(o.qta_ritiro)+'</td>'
+      +'<td><b>'+(o.conta?'SI':'NO')+'</b>'+(o.conta_manuale?' <small>a mano</small>':'')+'</td>'
+      +'<td>'+E(o.nota||'')+(notaC?'<div style="color:#C55A11;">'+E(notaC)+'</div>':'')+'</td>'
+      +'<td>'+cod+'</td><td style="color:'+st[1]+';font-weight:bold;">'+st[0]+'</td></tr>';
+  }).join('')||'<tr><td colspan="10" class="vuoto">Nessuna riga d\'ordine col filtro.</td></tr>';
+  var tab='<table class="dati"><thead><tr><th>Foglio</th><th>Modello</th><th>Colore</th><th class="n">Ord.</th><th>Data ritiro</th><th class="n">Ritiro</th><th>Conta</th><th>Nota</th><th>Codici collegati</th><th>Stato</th></tr></thead><tbody>'+righe+'</tbody></table>';
+  var piede='<div class="nota">Stato calcolato sul totale del codice nel periodo: "manca in DDT" se almeno un codice collegato ha Ordini − DDT Uscita positivo (tra parentesi i pezzi che mancano per quel codice). '
+    +'Arancio = qtà ritiro maggiore della qtà ordinata. Righe NO in grigio: non contano negli Ordini. Pezzi = qtà ritiro × pezzi della composizione (ritiro vuoto o 0 = qtà ordinata).</div>';
+  var css='@page{size:A4 landscape;margin:8mm;}body{font-size:9px;}'
+    +'.dati{width:100%;border-collapse:collapse;}'
+    +'.dati th,.dati td{border:1px solid #999;padding:2px 4px;vertical-align:top;text-align:left;}'
+    +'.dati th{background:#E4DFEC;font-size:9px;}'
+    +'.dati .n{text-align:right;white-space:nowrap;}'
+    +'.dati tr.oltre td{background:#FCE4D6;}.dati td.ol{color:#C55A11;font-weight:bold;}'
+    +'.dati tr.no td{color:#888;}'
+    +'.neg{color:#C00000;}small{font-size:8px;color:#666;}'
+    +'.vuoto{text-align:center;color:#777;padding:10px;}'
+    +'.nota{margin-top:6px;font-size:9px;line-height:1.4;}';
+  apriStampaFasi(true,css,testa+tab+piede,'Ordini '+getCliente());
 }
 
 // Foglio "Ordini" dell'export: tutte le righe d'ordine del periodo (come Vedi ordini, senza filtri)
